@@ -6,6 +6,7 @@ import gzip
 import json
 import time
 import shutil
+import argparse
 import subprocess
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import cv2
@@ -14,16 +15,26 @@ from PIL import Image, ImageDraw
 import xml.etree.ElementTree as ET
 
 sys.stdout.reconfigure(encoding="utf-8")
+
+_VISIONCUT_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _VISIONCUT_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _VISIONCUT_SCRIPTS_DIR)
+
 sys.path.insert(0, r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch")
 sys.path.insert(0, r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\f0297a3b-b356-40ae-9784-0a64bcbc74d4\scratch")
 
+import editorial_3step_engine as e3
+from aw_build_all_16_episodes import (
+    score_aw_pool_with_vision_api,
+    screen_15_and_select_3_hooks,
+    sequence_aw_clips_3step,
+)
 from step3_build_aw1_4_videos import slice_aw1_clip_worker
 from step3_build_aw234_videos import bpe, base, generate_fcp_xml
 from execute_clean_dedup_all_16 import interleave_selected_clips
 from build_all_16_animal_whoops_rules import (
     DONOR_1506_SAFE,
     INTRO_CONCAT_MP4,
-    screen_15_and_select_3_hooks,
     compile_animal_whoops_episode,
 )
 
@@ -48,7 +59,7 @@ EPISODES_12 = [
 
 def harvest_existing_encoded_slices(pool_scenes: list[dict]):
     """
-    Before cleaning E:\\Animal Whoops\\aw2..aw4\\aw*_*\\source, harvest any already-encoded .mp4 clip
+    Before cleaning D:\\aw\\aw2..aw4\\aw*_*\\source, harvest any already-encoded .mp4 clip
     whose (vcode, start_mmss, dur_sec) matches a scene in `pool_scenes`.
     """
     os.makedirs(STAGE_DIR, exist_ok=True)
@@ -59,7 +70,7 @@ def harvest_existing_encoded_slices(pool_scenes: list[dict]):
 
     reused_cnt = 0
     for b, ep, ep_num, _, _ in EPISODES_12:
-        pdir = rf"E:\Animal Whoops\{b}\{ep}"
+        pdir = rf"D:\aw\{b}\{ep}"
         csv_p = os.path.join(pdir, f"sheet_KB{ep_num}.csv")
         plan_p = os.path.join(pdir, f"{ep}_premiere_mcp_plan.json")
         if not os.path.exists(csv_p) or not os.path.exists(plan_p):
@@ -129,11 +140,26 @@ def render_storyboard(ep_id: str, mp4_p: str, sb_out: str):
     canvas.save(sb_out, quality=88)
 
 
-def main():
+def main(score_ai: bool = False, ai_model: str = "gemini-3.8-flash", ai_workers: int = 16):
     t0 = time.time()
     pool_data = json.load(open(POOL_JSON, encoding="utf-8"))
     pool_scenes = pool_data["scenes"]
     print(f"Loaded {len(pool_scenes)} globally deduplicated scenes ({pool_data['total_dur']/60:.1f}m) from {POOL_JSON}", flush=True)
+
+    if score_ai and pool_scenes:
+        pool_scenes, ai_res = score_aw_pool_with_vision_api(
+            pool_scenes,
+            grid_dir=os.path.join(STAGE_DIR, "aw_4beat_grids"),
+            model=ai_model,
+            workers=ai_workers,
+            cache_path=os.path.join(STAGE_DIR, "aw_ai_score_cache.json"),
+        )
+        print(
+            f"[AW Zero-Reuse AI Scorer] model={ai_res['model']} | shards={ai_res['total_shards']} "
+            f"(cache={ai_res['cache_hits']}) | elapsed={ai_res['elapsed_s']}s | "
+            f"kept={len(pool_scenes)} | rejected_pc={len(ai_res['rejected_events'])}",
+            flush=True,
+        )
 
     # 1. Partition scenes across the 12 episodes using snake-draft per vcode so every episode gets:
     #    - 0 shared/reused scenes (strict 1-to-1 assignment)
@@ -192,11 +218,16 @@ def main():
                 "crop_lr_pct": sc["crop_lr_pct"],
             })
 
-    print(f"Encoding {len(to_encode)} new CFR 1080p slices across 12 workers...", flush=True)
+    try:
+        from hw_guard import choose_safe_worker_count as _safe_workers
+        _enc_workers = _safe_workers(requested=12, cap=12)
+    except Exception:
+        _enc_workers = 12
+    print(f"Encoding {len(to_encode)} new CFR 1080p slices across {_enc_workers} workers...", flush=True)
     t_enc = time.time()
     if to_encode:
         done_enc = 0
-        with ThreadPoolExecutor(max_workers=12) as ex:
+        with ThreadPoolExecutor(max_workers=_enc_workers) as ex:
             futs = [ex.submit(slice_aw1_clip_worker, task) for task in to_encode]
             for fut in as_completed(futs):
                 fut.result()
@@ -214,13 +245,13 @@ def main():
 
     for e_i, (b, ep, ep_num, b_idx, i_idx) in enumerate(EPISODES_12):
         ep_t0 = time.time()
-        ordered_clips = interleave_selected_clips([dict(x) for x in ep_buckets[e_i]])
+        ordered_clips = sequence_aw_clips_3step([dict(x) for x in ep_buckets[e_i]])
         same_adj = sum(1 for k in range(len(ordered_clips) - 1) if ordered_clips[k]["vcode"] == ordered_clips[k + 1]["vcode"])
 
-        pdir = rf"E:\Animal Whoops\{b}\{ep}"
+        pdir = rf"D:\aw\{b}\{ep}"
         src_dir = os.path.join(pdir, "source")
-        vid_dir = rf"E:\Animal Whoops\{b}\VIDEO"
-        verify_dir = rf"E:\Animal Whoops\{b}\state\verify"
+        vid_dir = rf"D:\aw\{b}\VIDEO"
+        verify_dir = rf"D:\aw\{b}\state\verify"
         os.makedirs(src_dir, exist_ok=True)
         os.makedirs(vid_dir, exist_ok=True)
         os.makedirs(verify_dir, exist_ok=True)
@@ -273,6 +304,7 @@ def main():
             })
 
         screened_15, selected_3 = screen_15_and_select_3_hooks(ordered_clips)
+        aw_qa = e3.audit_script_invariants(ordered_clips, hook_events=selected_3, wave_window_s=95.0, require_audio=True)
         hook_specs = []
         for h_i, hsc in enumerate(selected_3, start=1):
             full_dur = float(hsc["dur"])
@@ -319,7 +351,7 @@ def main():
 
         json_path = os.path.join(pdir, f"{ep}_s{ep_num}.json")
         with open(json_path, "w", encoding="utf-8") as fp:
-            json.dump({"data": {"footages": amz_footages, "screened_15_hook_candidates": [x["final_name"] for x in screened_15], "selected_3_hooks": [x["final_name"] for x in selected_3]}}, fp, indent=2, ensure_ascii=False)
+            json.dump({"data": {"footages": amz_footages, "screened_15_hook_candidates": [x["final_name"] for x in screened_15], "selected_3_hooks": [x["final_name"] for x in selected_3], "qa": aw_qa}}, fp, indent=2, ensure_ascii=False)
 
         out_prproj = os.path.join(pdir, f"{ep}.prproj")
         out_plan = os.path.join(pdir, f"{ep}_premiere_mcp_plan.json")
@@ -386,4 +418,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Rebuild AW2..AW4 with Zero Cross-Episode Reuse & optional gemini-3.8-flash Scoring")
+    parser.add_argument("--score-ai", action="store_true", help="Cham luoi 4-Beat song song bang gemini-3.8-flash truoc khi chia tap va chon Hook")
+    parser.add_argument("--ai-model", default="gemini-3.8-flash")
+    parser.add_argument("--ai-workers", type=int, default=16)
+    cli_args, _ = parser.parse_known_args()
+    main(score_ai=cli_args.score_ai, ai_model=cli_args.ai_model, ai_workers=cli_args.ai_workers)

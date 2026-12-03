@@ -7,15 +7,32 @@ import json
 import time
 import uuid
 import shutil
+import argparse
 import subprocess
 import numpy as np
 import xml.etree.ElementTree as ET
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-from step3_build_aw234_videos import bpe, base, generate_fcp_xml, SOURCE_URL_MAP
-from execute_clean_dedup_all_16 import build_clean_catalog, interleave_selected_clips
-from trace_exact_catalog_on_disk import old_bonk_path_to_cat_idx, aud_cache
+_VISIONCUT_SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _VISIONCUT_SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _VISIONCUT_SCRIPTS_DIR)
+
+import editorial_3step_engine as e3
+import channel_3step_presets as c3
+
+_AW_SCRATCH_DIR = r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch"
+if os.path.isdir(_AW_SCRATCH_DIR) and _AW_SCRATCH_DIR not in sys.path:
+    sys.path.insert(0, _AW_SCRATCH_DIR)
+
+try:
+    from step3_build_aw234_videos import bpe, base, generate_fcp_xml, SOURCE_URL_MAP
+    from execute_clean_dedup_all_16 import build_clean_catalog, interleave_selected_clips
+    from trace_exact_catalog_on_disk import old_bonk_path_to_cat_idx, aud_cache
+except ImportError:
+    bpe = base = generate_fcp_xml = SOURCE_URL_MAP = None
+    build_clean_catalog = interleave_selected_clips = None
+    old_bonk_path_to_cat_idx = aud_cache = None
 
 TICKS_PER_SEC = 254016000000
 TICKS_PER_FRAME = 10594584000  # 23.976 fps
@@ -23,7 +40,7 @@ INTRO_DUR_TICKS = 1525620096000  # 144 frames = 6.006s
 INTRO_OUT_TICKS = 1678182105600  # 1525620096000 * 1.1
 
 STAGE_DIR = r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch\_aw_clean_stage"
-DONOR_1506_BACKUP = r"E:\Animal Whoops\aw1\aw1_1\aw1_1_user_1506_backup.prproj"
+DONOR_1506_BACKUP = r"D:\aw\aw1\aw1_1\aw1_1_user_1506_backup.prproj"
 DONOR_1506_SAFE = r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch\_aw_1506_donor.prproj"
 INTRO_ASSET_PATH = r"E:\Video Asset\Animal Whoops\intro.mp4"
 INTRO_CONCAT_MP4 = r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch\_intro_1080p24_6s.mp4"
@@ -97,47 +114,136 @@ def dhash_at_time(mp4_path: str, t_sec: float) -> int:
 
 
 def screen_15_and_select_3_hooks(ordered_clips: list[dict]) -> tuple[list[dict], list[dict]]:
-    pool = []
+    """Tuyen Top-15 va chon 3 Intro Hooks dat chuan D2 (>=35%, uu tien >=45%) cua Thuat Toan 3 Buoc."""
     n = len(ordered_clips)
+    if n == 0:
+        return [], []
+
+    total_dur = sum(float(c.get("dur") or c.get("dai") or 0.0) for c in ordered_clips)
+    cum_dur = 0.0
+    preferred_pool = []
+    d2_pool = []
+    fallback_pool = []
+
     for body_idx, c in enumerate(ordered_clips):
-        if body_idx < 8 or body_idx >= n - 4:
+        dur = float(c.get("dur") or c.get("dai") or 0.0)
+        elapsed_start = cum_dur
+        cum_dur += dur
+        if "pc" in (c.get("co") or []):
             continue
-        dur = float(c["dur"])
         if dur < 3.8 or dur > 12.5:
             continue
-        lap = float(c["st"]["center_lap"])
+        if n >= 25 and (body_idx < 8 or body_idx >= n - 4):
+            continue
+        if n < 25 and body_idx >= n - 1:
+            continue
+
+        st_obj = c.get("st") if isinstance(c.get("st"), dict) else {}
+        lap = float(st_obj.get("center_lap") or c.get("lap_var") or 80.0)
         peak_db = float(c.get("peak_db", -10.0))
         rms_db = float(c.get("rms_db", -20.0))
-        is_169 = 1.0 if float(c["v2_crop_pct"]) == 0.0 else 0.0
-        score = lap * 1.5 + max(-20.0, peak_db) * 0.4 + max(-35.0, rms_db) * 0.3 + is_169 * 2.5
+        is_169 = 1.0 if float(c.get("v2_crop_pct", c.get("final_crop_lr", 0.0))) == 0.0 else 0.0
+        ai_bonus = float(c.get("diem_cuoi") or c.get("diem_ai") or 0.0) * 0.05
+        touch_bonus = float((c.get("touchpoint_meta") or {}).get("touch_strength") or 0.0) * 18.0
+        score = lap * 1.5 + max(-20.0, peak_db) * 0.4 + max(-35.0, rms_db) * 0.3 + is_169 * 2.5 + ai_bonus + touch_bonus
+        elapsed_frac = (elapsed_start / total_dur) if total_dur > 0 else 0.0
+
         cand = dict(c)
         cand["body_pos"] = body_idx + 1
         cand["hook_score"] = round(score, 3)
-        pool.append(cand)
+        cand["elapsed_frac"] = round(elapsed_frac, 4)
 
-    screened_15 = sorted(pool, key=lambda x: -x["hook_score"])[:15]
+        if elapsed_frac >= 0.45:
+            preferred_pool.append(cand)
+        elif elapsed_frac >= 0.35:
+            d2_pool.append(cand)
+        else:
+            fallback_pool.append(cand)
 
+    preferred_pool.sort(key=lambda x: -x["hook_score"])
+    d2_pool.sort(key=lambda x: -x["hook_score"])
+    fallback_pool.sort(key=lambda x: -x["hook_score"])
+
+    # Prioritize Hook Lockout >= 45%, then D2-compliant >= 35%, fallback only if pool too small
+    combined_d2 = preferred_pool + d2_pool
+    ranked = combined_d2 if len(combined_d2) >= 3 else (combined_d2 + fallback_pool)
+    if not ranked:
+        # Emergency short-pool pass ignoring duration bounds
+        cum_tmp = 0.0
+        for body_idx, c in enumerate(ordered_clips):
+            dur = float(c.get("dur") or c.get("dai") or 0.0)
+            elapsed_frac = (cum_tmp / total_dur) if total_dur > 0 else 0.0
+            cum_tmp += dur
+            cand = dict(c)
+            cand["body_pos"] = body_idx + 1
+            cand["hook_score"] = round(float(c.get("lap_var", 80.0)), 3)
+            cand["elapsed_frac"] = round(elapsed_frac, 4)
+            ranked.append(cand)
+        ranked.sort(key=lambda x: (0 if x["elapsed_frac"] >= 0.35 else 1, -x["hook_score"]))
+
+    screened_15 = ranked[:15]
+
+    min_gap = 8 if n >= 40 else max(2, n // 12)
     selected_3 = []
     used_vcodes = set()
     used_pos = []
-    for cand in screened_15:
-        if len(selected_3) >= 3:
-            break
-        if cand["vcode"] in used_vcodes:
-            continue
-        if any(abs(cand["body_pos"] - p) < 8 for p in used_pos):
-            continue
-        selected_3.append(cand)
-        used_vcodes.add(cand["vcode"])
-        used_pos.append(cand["body_pos"])
-
-    for cand in screened_15:
-        if len(selected_3) >= 3:
-            break
-        if cand not in selected_3:
+    for tier_pass in (1, 2):
+        for cand in ranked:
+            if len(selected_3) >= 3:
+                break
+            if any(x["body_pos"] == cand["body_pos"] for x in selected_3):
+                continue
+            src = cand.get("vcode") or cand.get("nguon") or cand.get("vid")
+            if tier_pass == 1 and src in used_vcodes:
+                continue
+            if tier_pass == 1 and any(abs(cand["body_pos"] - p) < min_gap for p in used_pos):
+                continue
             selected_3.append(cand)
+            if src:
+                used_vcodes.add(src)
+            used_pos.append(cand["body_pos"])
 
-    return screened_15, selected_3[:3]
+    return screened_15, e3.assign_hook_roles(selected_3[:3])
+
+
+def score_aw_pool_with_vision_api(
+    pool_scenes: list[dict],
+    grid_dir: str,
+    model: str = "gemini-3.8-flash",
+    workers: int = 16,
+    cache_path: str | None = None,
+) -> tuple[list[dict], dict]:
+    """Cham luoi 4-Beat song song cho Animal Whoops bang gemini-3.8-flash va loai canh vi pham ('pc')."""
+    ai_res = c3.score_channel_events_with_vision_api(
+        pool_scenes,
+        "animal_whoops",
+        grid_dir=grid_dir,
+        model=model,
+        workers=workers,
+        cache_path=cache_path,
+        filter_rejected=True,
+    )
+    kept = ai_res["events"] or ai_res["all_scored_events"]
+    return kept, ai_res
+
+
+def sequence_aw_clips_3step(selected_dicts: list[dict], target_body_sec: float = 932.0) -> list[dict]:
+    """Sap xep than bai Animal Whoops bang W-Curve 68s + Hook Lockout >=45% + Max-3 Vert Run."""
+    if not selected_dicts:
+        return []
+    prepped = c3.prepare_channel_events(selected_dicts, "animal_whoops")
+    _, pre_hooks = c3.shortlist_and_select_hooks(prepped, "animal_whoops")
+    tot_dur = max(float(target_body_sec), sum(float(x.get("dur") or x.get("dai") or 0.0) for x in prepped))
+    seq_res = e3.sequence_w_curve_retention(
+        prepped,
+        hook_events=pre_hooks,
+        target_duration_s=tot_dur,
+        wave_cycle_sec=68.0,
+        hook_lockout_frac=0.45,
+        max_vert_run=3,
+        duplicate_hook_in_body=True,
+    )
+    return seq_res["body"]
 
 
 def set_item_start_end_in_out_106(ti_el, dst_by_id, start_ticks: int, end_ticks: int, in_ticks: int, out_ticks: int, is_speed_106: bool = True):
@@ -265,8 +371,10 @@ def compile_animal_whoops_episode(
                 else:
                     props_el.remove(child)
     for e in dst_root.iter():
-        if e.text and ("E:\\Animal Whoops\\aw1\\aw1_1" in e.text or "E:\\Bonk funny moments\\project\\kb27" in e.text) and e.tag not in ("FilePath", "ActualMediaFilePath"):
-            e.text = e.text.replace("E:\\Animal Whoops\\aw1\\aw1_1", proj_dir).replace("E:\\Bonk funny moments\\project\\kb27", proj_dir)
+        if e.text and e.tag not in ("FilePath", "ActualMediaFilePath"):
+            for old_str in ("D:\\aw\\aw1\\aw1_1", "E:\\Animal Whoops\\aw1\\aw1_1", "E:\\Bonk funny moments\\project\\kb27"):
+                if old_str in e.text:
+                    e.text = e.text.replace(old_str, proj_dir)
 
     bin_source = dst_by_uid[BIN_SOURCE_UID]
     bin_sfx = dst_by_uid[BIN_SFX_UID]
@@ -791,7 +899,7 @@ def compile_animal_whoops_episode(
     return mcp_plan
 
 
-def main():
+def main(score_ai: bool = False, ai_model: str = "gemini-3.8-flash", ai_workers: int = 16):
     t0 = time.time()
     catalog, ep_orig_indices, same_ep_dup_mat, same_batch_dup_mat = build_clean_catalog()
 
@@ -814,7 +922,7 @@ def main():
     for b in ("aw1", "aw2", "aw3", "aw4"):
         for i in range(1, 5):
             ep = f"{b}_{i}"
-            sdir = rf"E:\Animal Whoops\{b}\{ep}\source"
+            sdir = rf"D:\aw\{b}\{ep}\source"
             for fn in os.listdir(sdir):
                 if not fn.endswith(".mp4"):
                     continue
@@ -858,6 +966,28 @@ def main():
                         catalog[cidx]["rms_db"] = -22.0
 
     print(f"Staged {len(cidx_to_stage_path)} unique sharp & audible (> -20dB) catalog clips", flush=True)
+    if score_ai and cidx_to_stage_path:
+        staged_list = [dict(catalog[k], catalog_idx=k) for k in sorted(cidx_to_stage_path.keys())]
+        kept_list, ai_res = score_aw_pool_with_vision_api(
+            staged_list,
+            grid_dir=os.path.join(STAGE_DIR, "aw_4beat_grids"),
+            model=ai_model,
+            workers=ai_workers,
+            cache_path=os.path.join(STAGE_DIR, "aw_ai_score_cache.json"),
+        )
+        kept_idx = set()
+        for item in kept_list:
+            k = item.get("catalog_idx")
+            if k is not None:
+                catalog[k].update({fld: item[fld] for fld in ("vui", "diem_ai", "diem_cuoi", "mo_ta", "caption", "cf", "va_cham_giay", "co", "score") if fld in item})
+                kept_idx.add(k)
+        cidx_to_stage_path = {k: v for k, v in cidx_to_stage_path.items() if k in kept_idx}
+        print(
+            f"[AW AI Scorer] model={ai_res['model']} | shards={ai_res['total_shards']} "
+            f"(cache={ai_res['cache_hits']}) | elapsed={ai_res['elapsed_s']}s | "
+            f"kept={len(cidx_to_stage_path)} | rejected_pc={len(ai_res['rejected_events'])}",
+            flush=True,
+        )
     avail_cidxs = sorted(cidx_to_stage_path.keys(), key=lambda k: -catalog[k]["st"]["center_lap"])
 
     donor_root, donor_id, donor_uid = bpe.load_xml(DONOR_1506_SAFE)
@@ -912,12 +1042,12 @@ def main():
                 cur_raw += catalog[d]["dur"]
 
             selected_dicts = [dict(catalog[idx]) for idx in ep_sel]
-            ordered_clips = interleave_selected_clips(selected_dicts)
+            ordered_clips = sequence_aw_clips_3step(selected_dicts)
             same_adj = sum(1 for k in range(len(ordered_clips) - 1) if ordered_clips[k]["vcode"] == ordered_clips[k + 1]["vcode"])
 
-            pdir = rf"E:\Animal Whoops\{b}\{ep}"
+            pdir = rf"D:\aw\{b}\{ep}"
             src_dir = os.path.join(pdir, "source")
-            vid_dir = rf"E:\Animal Whoops\{b}\VIDEO"
+            vid_dir = rf"D:\aw\{b}\VIDEO"
             os.makedirs(src_dir, exist_ok=True)
             os.makedirs(vid_dir, exist_ok=True)
 
@@ -966,6 +1096,7 @@ def main():
                 })
 
             screened_15, selected_3 = screen_15_and_select_3_hooks(ordered_clips)
+            aw_qa = e3.audit_script_invariants(ordered_clips, hook_events=selected_3, wave_window_s=95.0, require_audio=True)
             hook_specs = []
             for h_i, hsc in enumerate(selected_3, start=1):
                 full_dur = float(hsc["dur"])
@@ -1068,7 +1199,7 @@ def main():
             hooks_str = ", ".join(x["name"] for x in hook_specs)
             tot_s = mcp_plan["total_duration_sec"]
             print(
-                f"[{ep}] DONE in {time.time()-ep_t0:.1f}s | body={len(body_specs)} (+3 hook + intro) | tl_dur={tot_s:.2f}s ({tot_s/60:.2f}m) | min_lap={min_lap:.2f} | min_peak_db={min_db:.1f}dB | dups={dups_in_ep} | SameLinkAdj={same_adj} | hooks=[{hooks_str}]",
+                f"[{ep}] DONE in {time.time()-ep_t0:.1f}s | body={len(body_specs)} (+3 hook + intro) | tl_dur={tot_s:.2f}s ({tot_s/60:.2f}m) | min_lap={min_lap:.2f} | min_peak_db={min_db:.1f}dB | dups={dups_in_ep} | SameLinkAdj={same_adj} | QA={'PASS' if aw_qa['dat'] else 'WARN'} | hooks=[{hooks_str}]",
                 flush=True,
             )
 
@@ -1077,4 +1208,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Build all 16 Animal Whoops episodes with 3-step & optional AI Grid Scorer")
+    parser.add_argument("--score-ai", action="store_true", help="Cham luoi 4-Beat song song bang gemini-3.8-flash truoc khi chon Top-15 -> 3 Hooks")
+    parser.add_argument("--ai-model", default="gemini-3.8-flash")
+    parser.add_argument("--ai-workers", type=int, default=16)
+    cli_args, _ = parser.parse_known_args()
+    main(score_ai=cli_args.score_ai, ai_model=cli_args.ai_model, ai_workers=cli_args.ai_workers)

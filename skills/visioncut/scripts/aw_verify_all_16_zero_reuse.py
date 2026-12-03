@@ -23,7 +23,7 @@ def verify_all_16():
         for i in range(1, 5):
             ep = f"{b}_{i}"
             ep_num = f"{b_idx}{i}"
-            pdir = rf"E:\Animal Whoops\{b}\{ep}"
+            pdir = rf"D:\aw\{b}\{ep}"
             src_dir = os.path.join(pdir, "source")
             prproj = os.path.join(pdir, f"{ep}.prproj")
             plan_p = os.path.join(pdir, f"{ep}_premiere_mcp_plan.json")

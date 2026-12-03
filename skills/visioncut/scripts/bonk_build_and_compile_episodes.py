@@ -1,3 +1,4 @@
+import argparse
 import copy
 import csv
 import gzip
@@ -22,12 +23,12 @@ SCRATCH_DIR = Path(r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\97bf33b9-d07b-48
 PLAN_JSON = SCRATCH_DIR / "bonk_kb33_40_plan.json"
 
 DONOR_SNAPSHOT = r"C:\Users\AMZ-HUY\.gemini\antigravity\brain\2dfbcc6d-f671-49d0-93b6-6523695e0ca2\scratch\_v2_donor_snapshot.prproj"
-DONOR_KB30 = r"E:\Bonk funny moments\project tool\kb30\kb30.prproj"
+DONOR_KB30 = r"E:\Bonk funny moments\project tool\kb40\kb40.prproj"
 
 BRAND_LOGO_V3 = r"E:\Video Asset\Brand - Bonk\Đổi_nền_trắng_202609081721.png"
 BRAND_MARK_V4 = r"E:\Video Asset\Brand - Bonk\đổi_thành_dạng_monochrome_mark_202609081722 (1).jpeg"
-INTRO_8_MP4 = r"E:\Video Asset\Brand - Bonk\intro\8.mp4"
-INTRO_RENDER_MP4 = r"E:\Video Asset\Brand - Bonk\intro\RENDER.mp4"
+INTRO_8_MP4 = r"E:\Video Asset\Brand - Bonk\intro\intro.mp4"
+INTRO_RENDER_MP4 = r"E:\Video Asset\Brand - Bonk\intro\chuyen-canh.mp4"
 INTRO_STATIC_MP4 = r"E:\Video Asset\Brand - Bonk\TV Static Sound Effect - Bzz.mp4"
 INTRO_MUSIC_MP3 = r"E:\Video Asset\Brand - Bonk\New folder\Capture It.mp3"
 
@@ -69,30 +70,30 @@ SNAP_CROP_OID = "3906"     # AE.ADBE AECrop
 SNAP_GEOM_OID = "3908"     # AE.ADBE Geometry2 (Scale=120., Rotation=3.)
 SNAP_FLIP_OID = "3909"     # AE.ADBE Horizontal Flip
 
-# Exact Donor OIDs & UIDs in kb30.prproj (sequence kb32 Intro)
-KB30_HOOK_A1_DUCK_OID = "4966"  # A1 Part 2 of Hook with ducked Gain (0.5972222)
-KB30_HOOK_MC_UID = "80f77172-f5b3-4235-b2ab-fac62845b4b6"
-KB30_HOOK_MED_UID = "06262cc7-3d13-4fc7-bf4c-4e148a686e77"
+# Exact Donor OIDs & UIDs in kb40.prproj (sequence kb40 Intro, derived from kb32)
+KB30_HOOK_A1_DUCK_OID = "1892"  # A1 Part 2 of Hook with ducked Gain (0.5972222)
+KB30_HOOK_MC_UID = "9ecd7c56-c43b-4f1b-9426-6d585dd6bb7f"
+KB30_HOOK_MED_UID = "e349dbc2-1052-4401-8a4e-29a331443395"
 
-KB30_8MP4_V_OID = "4967"
-KB30_8MP4_A_OID = "4968"
-KB30_8MP4_TAIL_TRANS_OID = "5511"
-KB30_8MP4_MC_UID = "26325669-c845-4a95-a1b2-2da84656c236"
-KB30_8MP4_MED_UID = "e243b9c9-a7ac-4438-acaf-38a59ab67648"
+KB30_8MP4_V_OID = "1675"
+KB30_8MP4_A_OID = "1893"
+KB30_8MP4_TAIL_TRANS_OID = "1998"
+KB30_8MP4_MC_UID = "77715cb5-472d-4e32-b393-f2a002bb103b"
+KB30_8MP4_MED_UID = "8e34223e-d7bc-42c1-ad51-ff49ac33746b"
 
-KB30_RENDER_V_OID = "4969"
-KB30_RENDER_MC_UID = "3b50b1d8-250a-4d2a-bfc0-8c574a3c9b3b"
-KB30_RENDER_MED_UID = "78fee803-089a-4fce-9c93-a756aaf54fca"
+KB30_RENDER_V_OID = "1676"
+KB30_RENDER_MC_UID = "a33eedca-60ca-4f7e-b1cf-658f57f024ee"
+KB30_RENDER_MED_UID = "37f2c1ea-eefc-4e4d-99d1-bfed50012551"
 
-KB30_STATIC_A_OID = "4970"
-KB30_STATIC_MC_UID = "c5abc936-53a0-4f2d-a74c-647ea0758637"
-KB30_STATIC_MED_UID = "acd0a313-2491-4341-a019-7e109629646c"
+KB30_STATIC_A_OID = "1894"
+KB30_STATIC_MC_UID = "0fb98795-f956-4b53-bc98-65feeb382d7c"
+KB30_STATIC_MED_UID = "4602fba9-65b5-4399-8cd1-4adaba55dd6d"
 
-KB30_MUSIC_A2_OID = "5731"
-KB30_MUSIC_HEAD_TRANS_OID = "5732"
-KB30_MUSIC_TAIL_TRANS_OID = "5733"
-KB30_MUSIC_MC_UID = "2964dee0-454b-442b-ae60-bb5fab8fbfcf"
-KB30_MUSIC_MED_UID = "24d6c5d8-62c9-4f1b-9e12-1d475c596994"
+KB30_MUSIC_A2_OID = "2001"
+KB30_MUSIC_HEAD_TRANS_OID = "2002"
+KB30_MUSIC_TAIL_TRANS_OID = "2003"
+KB30_MUSIC_MC_UID = "c53728d8-24e6-4163-bebe-5a813049ca95"
+KB30_MUSIC_MED_UID = "68fb876c-6525-4f4e-8c2b-14f3d61cbda9"
 
 
 def sec_to_frame_ticks(sec: float) -> int:
@@ -623,7 +624,7 @@ def build_episode(kb_id: str, ep_scenes: list, hook_scene: dict, snap_data, kb30
                     props_el.remove(child)
     for e in dst_root.iter():
         if e.text and e.tag not in ("FilePath", "ActualMediaFilePath"):
-            for old_str in (r"E:\Bonk funny moments\project\kb27", r"E:\Animal Whoops\aw1\aw1_3"):
+            for old_str in (r"E:\Bonk funny moments\project\kb27", r"D:\aw\aw1\aw1_3", r"E:\Animal Whoops\aw1\aw1_3"):
                 if old_str in e.text:
                     e.text = e.text.replace(old_str, str(pdir))
 
@@ -1165,21 +1166,43 @@ def build_episode(kb_id: str, ep_scenes: list, hook_scene: dict, snap_data, kb30
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Compile Bonk! Funny Moments .prproj episodes from a plan JSON.")
+    ap.add_argument("--plan", default=str(PLAN_JSON), help="Path to plan JSON containing episodes & top12_per_ep")
+    ap.add_argument("--episodes", default="", help="Comma-separated kb ids to build (default: kb33..kb40)")
+    ap.add_argument("--hooks-json", default="", help="Optional JSON mapping {kb_id: 0_based_hook_idx_or_canh_id}")
+    args = ap.parse_args()
+
     t0 = time.time()
-    plan_data = json.loads(PLAN_JSON.read_text(encoding="utf-8"))
+    plan_path = Path(args.plan)
+    plan_data = json.loads(plan_path.read_text(encoding="utf-8"))
     episodes = plan_data["episodes"]
     top12_per_ep = plan_data["top12_per_ep"]
 
-    print("Loading donor templates (_v2_donor_snapshot.prproj & kb30.prproj)...", flush=True)
+    hook_overrides = {}
+    if args.hooks_json:
+        hook_overrides = json.loads(Path(args.hooks_json).read_text(encoding="utf-8"))
+
+    target_eps = [e.strip() for e in args.episodes.split(",") if e.strip()] if args.episodes else [
+        "kb33", "kb34", "kb35", "kb36", "kb37", "kb38", "kb39", "kb40"
+    ]
+
+    print(f"Loading donor templates (_v2_donor_snapshot.prproj & kb30.prproj) for {len(target_eps)} episodes...", flush=True)
     snap_data = load_xml(DONOR_SNAPSHOT)
     kb30_data = load_xml(DONOR_KB30)
 
-    for kb_id in ["kb33", "kb34", "kb35", "kb36", "kb37", "kb38", "kb39", "kb40"]:
-        hook_choice_idx = SELECTED_HOOK_IDX[kb_id]
-        hook_scene = top12_per_ep[kb_id][hook_choice_idx]
+    for kb_id in target_eps:
+        top12 = top12_per_ep[kb_id]
+        choice = hook_overrides.get(kb_id, SELECTED_HOOK_IDX.get(kb_id, 0))
+        if isinstance(choice, int) and 0 <= choice < len(top12):
+            hook_scene = top12[choice]
+        else:
+            matches = [c for c in top12 if str(c.get("canh_id")) == str(choice)]
+            if not matches:
+                raise KeyError(f"{kb_id}: hook choice {choice!r} not in top12_per_ep")
+            hook_scene = matches[0]
         build_episode(kb_id, episodes[kb_id], hook_scene, snap_data, kb30_data)
 
-    print(f"\nALL 8 BONK EPISODES (kb33..kb40) REBUILT IN {time.time()-t0:.1f}s!", flush=True)
+    print(f"\nALL {len(target_eps)} BONK EPISODES ({target_eps[0]}..{target_eps[-1]}) REBUILT IN {time.time()-t0:.1f}s!", flush=True)
 
 
 if __name__ == "__main__":

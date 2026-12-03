@@ -186,6 +186,17 @@ Khi người dùng yêu cầu viết voice intro, tạo intro hoặc dựng ph�
      5. *3-Point Impact Zoom Transitions:* Giữ Hard Cut sắc lẹm cho 12 vết cắt nội bộ, chỉ gắn `AE.AE_Impact_Warp` / `AE.Impact_Cross_Zoom` tại đúng 3 mốc: cuối `Teaser #1b` (`f_c2_start`), vào thẻ `Warning` (`warning_start`), và ra khỏi `Warning` (`warning_end`).
      6. *Teaser #4 Payoff Bridge Loop:* Đặt pha nổ của `Body Clip #1` (`itv.kb*.1.mp4`) tại `Teaser #4` (`S04a + S04b` trên chữ `"OF CHAOS,"`), dành `Final Teaser` cho cú đâm POV trực diện ống kính vào `Warning`, rồi chiếu trọn vẹn 4 hồi của `itv.kb*.1.mp4` ngay tại `Body Clip #1`.
 
+4. **Engine Chọn & Cắt Intro Hook Chuẩn `Intro train` (`itv_intro_hook_engine.py`, Học từ 90 Video Mẫu + `kb132..kb136`):**
+   - **Lệnh thực thi chuẩn trước khi dựng `.prproj`:**
+     ```powershell
+     python E:\.agents\skills\visioncut\scripts\itv_intro_hook_engine.py --proj-dir "E:\ITV\Project tool\<kb_id>" --write-plan
+     ```
+   - **Chuẩn định lượng bắt buộc (`IH1..IH7`):**
+     - *Sàng lọc `Top-40 -> 11` đa chủ đề & chống cảnh tĩnh/tối:* Loại bỏ triệt để cảnh đứng yên trong 1s (`hook_burst_mad < 3.4`), cảnh tối mờ (`dark_ratio >= 0.65` hoặc `mean_luma < 40 & lap_var < 75`), giảm điểm cảnh dính thanh chữ đáy đè `V8` (`bottom_text_clutter >= 0.45`), và giới hạn tối đa `<= 2` clip cùng `subject_cluster` / theme thị giác (`0` độc tôn máy xúc/tuyết/nước).
+     - *Khớp vai trò 4 tầng (`Role-Aware Intro Casting`):* `Hook #1` = `Cold Open` 16:9 có pha mở đầu bình tĩnh -> pha nổ `Part B` (`mad_B >= mad_A`, đạt `p50=1.68x` trên 90 mẫu `Intro train`); `Hooks #2..4, #6..9` = `Montage` đa chủ đề (`~1.00s/nhịp`); `Hooks #5, #10` = `Micro-Hit` xung động/âm thanh gắt; `Hook #11` = `Camera-Hit / POV Finale` (`camera_approach_score` cao, `Part B` đâm trực diện vào thẻ `Warning`).
+     - *Cắt 24fps+Audio trúng đỉnh cao trào (`find_best_hook_window`):* Lọc bỏ frame chuyển cảnh biên đầu/cuối (`trim_edge_frames = 3`), khóa `[in_sec..out_sec]` quanh vùng bùng nổ `burst_05s` + audio, bảo đảm `Part A -> Part B` nối liên tiếp đơn điệu (`out_sec_A == in_sec_B`, `0` nhảy lùi thời gian).
+     - *Hậu kiểm bằng mắt AI:* Bắt buộc gọi `read_file` trên `state/<kb>_intro_hook_verify.jpg` trước khi dựng/rebuild `.prproj`.
+
 ### Bước 4.6: Quy Trình Dựng Kênh Bonk! Funny Moments (`bonk_funny_moments` — `references/BONK_AGENTS.md`)
 Khi làm việc với các dự án kênh **Bonk! Funny Moments** (`E:\Bonk funny moments\project tool\kb*`):
 1. **Băm Toàn Bộ Cảnh Từ Các Bộ Video Dài & Trộn Xen Kẽ (`Full-Source Scene Slicing & Multi-Source Mixing`):**
@@ -204,20 +215,28 @@ Khi làm việc với các dự án kênh **Bonk! Funny Moments** (`E:\Bonk funn
    - Công cụ thực thi & kiểm định: `scripts/bonk_partition_zero_reuse_and_hooks.py`, `scripts/bonk_build_and_compile_episodes.py`, `scripts/bonk_verify_zero_reuse_episodes.py`, `scripts/run_bonk_e2e_tests.py`.
 
 ### Bước 4.7: Quy Trình Dựng Kênh Animal Whoops (`animal_whoops` — `references/ANIMAL_WHOOPS_AGENTS.md`)
-Khi làm việc với các dự án kênh **Animal Whoops** (`E:\Animal Whoops\aw*`):
-1. **Tuyển Chọn Nội Dung & Băm Source (`Zero-Duplicate, Zero-Reuse, Single-Folder Prefix awx`):**
+Khi làm việc với các dự án kênh **Animal Whoops** (`D:\aw\aw*`):
+1. **Tuyển Chọn Nội Dung & Xóa Watermark Trực Tiếp (`content-shield` Bắt Buộc):**
    - Loại bỏ cảnh mờ nhòe, loại bỏ cảnh câm (chỉ dùng cảnh có tiếng `> 20dB`), loại bỏ tuyệt đối cảnh tác động mạnh gây hại cho động vật.
-   - Đảm bảo `0` cảnh trùng trong cùng 1 video và **không dùng lại cảnh đã dùng ở kịch bản trước sang kịch bản kế tiếp** (`aw1_1` $\to$ `aw4_4+`).
-   - Đồng bộ dồn toàn bộ clip vào **1 folder chung duy nhất** với **tiền tố `awx`** (`source/aw1_1.1_f307.mp4`, ...).
-2. **Kiến Trúc Timeline `V1`–`V5` & `A1` (`15-to-3 Hook` $\to$ `intro.mp4` $\to$ `Body Speed 106% Optical Flow`):**
-   - Sàng lọc 15 source ứng viên hài hước nhất từ thân bài, chọn ra **3 source** xuất sắc nhất **duplicate** đưa lên đầu video làm Hook, nối tiếp bằng `"E:\Video Asset\Animal Whoops\intro.mp4"` (`6.006s`, `Scale=50%`), rồi tới toàn bộ phần thân bài.
-   - `Track V5`: Watermark `wtm.jpg` (`Position=960:940`, `Scale=30`, `Opacity=10%`, `Blend Mode=Screen`).
-   - `Track V4`: Logo `Logo Animal Whoops.png` (`Position=1820:100`, `Scale=12`).
-   - `Track V3`: Video chính (`Speed=106%` Optical Flow, `Crop` nền mờ 2 bên, `Transform Scale=120 Rotate=3`, `Horizontal Flip`, `Lumetri Color`).
-   - `Track V2`: Adjustment Layer (`Lumetri Color Exposure = -5.0`).
-   - `Track V1`: Duplicate `1:1` từ `V3` (`Speed=106%` Optical Flow), **để trống FX hoàn toàn** (`DefaultMotion=true`, `0` FX).
-   - `Track A1`: Audio gốc đồng bộ `1:1` với `V3` (`PlaybackSpeed=1.06`, `MaintainAudioPitch=true`).
+   - Đảm bảo `0` cảnh trùng trong cùng 1 video và **không dùng lại cảnh đã dùng ở kịch bản trước sang kịch bản kế tiếp** (`aw1_1` $\to$ `aw9+`).
+   - **Xóa logo/watermark nguồn trực tiếp trên `.mp4`:** Chạy `shield_cli.py --with-locate-anything --sensitive --mode hybrid_auto --render` trước khi dựng/xuất (cấm dùng `Mask2` + `Impact_Blur_FX` trên timeline).
+2. **Hai Mô Hình Timeline & Xuất Thành Phẩm:**
+   - **Batch XML AutoMoments (`aw6..aw9+`):** Import 3 XML con (`awN_1..awN_3`) vào `awN.prproj` cùng cấp (`3` bin source + `3` sequence `1920x1080 @ 30fps`), chọn **3 cảnh hook** rõ nét/hài hước (`~9s` tổng) duplicate lên đầu + `"E:\Video Asset\Animal Whoops\intro.mp4"` + Body. Theo mẫu `aw6_3`: Logo `_logo_kenh_1920x1080.png` (trước/sau intro) + Watermark `wtm.jpg` (`Position=960:960` `[0.5, 0.8888888955116272]`, `Scale=25%`, `Opacity=25%`, `Blend Mode=4`). Xuất **Adobe Media Encoder** preset **`fhd-no-metadata`** vào **`\\AMZDriver\Minh Nhật\Animal Whoops`**.
+   - **Batch Full 106% Optical Flow (`aw1..aw4`):** 1 folder tiền tố `awx`, sàng lọc 15 source chọn 3 Hook + `intro.mp4` (`6.006s`), `V5` `wtm.jpg` (`960:940`, `Scale=30`, `Opacity=10%`, `Screen`), `V4` `Logo Animal Whoops.png` (`1820:100`, `Scale=12`), `V3` (`Speed=106%` Optical Flow, `Crop`, `Scale=120`, `Rot=3`, `Flip`, `Lumetri`), `V2` Adjustment (`Exposure=-5.0`), `V1` OG trống FX, `A1` đồng bộ `1.06x`.
    - Công cụ thực thi & kiểm định: `scripts/aw_build_all_16_episodes.py`, `scripts/aw_rebuild_zero_reuse.py`, `scripts/aw_verify_all_16_zero_reuse.py`.
+
+### Bước 4.8: Quy Trình Dựng Kênh Risa Go (`risa_go` — `references/RISA_GO_AGENTS.md`)
+Khi làm việc với các dự án kênh **Risa Go** (`D:\risa\kb*`):
+- `1920x1080 @ 30.0 fps`, `~10 phút` (`585s..630s`), **không tách Intro Hook rời** (`hook_select_count = 0`), mở đầu trực tiếp bằng clip `>= P70` theo sóng W-Curve `~68s`.
+- **Xóa logo/watermark nguồn trực tiếp trên `.mp4`** bằng `content-shield` (`--with-locate-anything --sensitive --mode hybrid_auto --render`; cấm `Mask2` / `LA line` trên timeline).
+- Kiến trúc `V1..V4 + A1`: `V1` (`bg blur` 500% + Blur 3 cho clip viền mờ), `V2` (`AE.ADBE AECrop`), `V3` Adjustment Layer (`lut @1 bao ve mat` + `AE.ADBE_Noise_FX`), `V4` `"E:\Video Asset\Risa\logo risa.png"` (`1820, 100`, `Scale=12%`), `A1` âm thanh gốc `>20dB` (`0` SFX/BGM/VO). Builder: `scripts/risa_build_episodes.py`.
+
+### Bước 4.9: Quy Trình Dựng Kênh Hey CAT (`hey_cat` — `references/HEY_CAT_AGENTS.md`)
+Khi làm việc với các dự án kênh **Hey CAT** (`D:\hey cat\cat*`):
+- Tổ chức batch XML giống `D:\aw`: gom các tập XML con (`cat1..catM`, `1920x1080 @ 30fps`) vào `.prproj` cùng cấp (mỗi tập 1 bin source + 1 sequence).
+- Chọn **3 cảnh hook** rõ nét, hài hước, có điểm nhấn (`~9s` tổng) duplicate lên đầu + `"E:\Video Asset\Hey CAT\intro.mp4"` (`1.79s`) + Body.
+- **Chưa gắn logo/watermark kênh riêng** (`heycat chưa có logo`).
+- **Xóa logo/watermark/sticker/emoji nguồn trực tiếp trên `.mp4`** bằng `content-shield` (`--with-locate-anything --sensitive --mode hybrid_auto --render`; `0` `Mask2` trên timeline).
 
 ---
 
@@ -253,3 +272,21 @@ Khi làm việc với các dự án kênh **Animal Whoops** (`E:\Animal Whoops\a
 ### Bước 5: Tự Tiến Hóa & Học Hỏi Qua OpenSpace
 - Mọi trường hợp cắt lỗi hoặc phản hồi của người dùng được ghi nhận vào OpenSpace trace.
 - Gọi `fix_skill` để tự động điều chỉnh ngưỡng thời lượng, cấu hình kênh và mẫu nhận diện câu chuyện cho các lần cắt tiếp theo.
+
+---
+
+## 🧩 BỘ MÔ-ĐUN 3 BƯỚC THUẦN PYTHON (`scripts/editorial_3step_engine.py`)
+
+Chỉ tích hợp đúng 3 năng lực thuật toán cốt lõi trên nền VisionCut thuần Python (không phụ thuộc runtime/MCP ngoài):
+
+1. **Gom sự kiện & Cắt đoạn (`bundle_shots_into_events`, `evaluate_shot_continuity`, `snap_to_audio_valley`, `split_around_multi_peaks`, `detect_dead_middle`):**
+   - Dùng `extract_center_roi` (bỏ viền mờ/hộp đen) kết hợp quy tắc bố cục (`LAYOUT_COMPAT_DX=0.006`, `LAYOUT_STATIC_DIFF_DX=0.030`) và tính liên tục âm thanh 3 dải + RMS (`audio_continuity`) để gộp mảnh cùng sự kiện mà không gom nhầm hai mẫu chữ viền đứng khác nhau.
+   - Chấm độ động `dong_p95` và âm thanh `diem_tieng` (`16kHz` PCM, `ty_le_thoai`), neo điểm cắt vào đáy âm lượng (`snap_to_audio_valley ±0.35s`), giữ nguyên cảnh dài khi dùng preset `full_scene` (`allow_multi_peak_split=False`), hoặc tách đa đỉnh cho chủ đề fast-cut.
+2. **Chấm cảnh bằng Mắt AI (`grid-4beat` / `score-grids` / `run-3step` — `generate_4beat_contact_sheets`, `api_grid_scorer.py`, `validate_and_apply_ai_judgments`):**
+   - Xuất bảng lưới `luoi_NN.jpg` (`2x4`, `300x240/ô`, sắp giảm dần theo `dong_p95`, tự crop viền mờ/hộp đen `[CROP]`/`[16:9]`, đánh số vàng `1..4`) + `chi_muc.json` theo 4 mốc `moc_chup`.
+   - Chia luồng gọi song song **`gemini-3.8-flash`** (`workers=16`, pool HTTP + cache SHA-256 `score_cache.json` + chặn lỗi `vui=bool` & retry đúng ID lỗi) cho cả **4 kênh** (`bonk`, `itv`, `animal_whoops`, `risa_go`) với luật riêng từng kênh (`channel_3step_presets.py run-3step` hoặc `score-grids --channel ...`, và `risa_build_episodes.py` cho Risa Go `30fps` + `V1/V2 bg blur+Crop` + `V3 Adj` + `V4 logo risa.png`).
+   - Kiểm định nhãn phẳng (`vui 0..10`, `mo_ta <=20w`, `caption 2..9w` chống trùng & chống câu stock, `cf 1..4 -> va_cham_giay`, cờ `co`), in phân phối chuẩn hóa `10/80/10`.
+3. **Thuật toán Sắp xếp cảnh & Kiểm định Đạo diễn (`sequence`, `qa-script` — `deal_non_overlapping_episodes`, `sequence_w_curve_retention`, `audit_script_invariants`):**
+   - Tính `diem_cuoi`, lọc cờ loại trừ & Strict Audio Gate (`diem_tieng > 20`, `peak_db > -20`), chia bài chống trùng lặp liên tập (`<=47%` mỗi nguồn khi `>=3` nguồn, giữ quỹ cảnh `16:9`).
+   - Xếp sóng giữ chân W-Curve chu kỳ `~68s` (`Hook Lockout >=45%`, đỉnh `>= P70`, `Grand Closer` ở cuối, điều tiết `16:9`/`9:16` không quá `3` clip dọc liên tiếp, `0` lặp nguồn liền kề, giữ liền mảnh cùng sự kiện, `Local Swap Polish`) và chấm đủ 6 bất biến `D1..D6`.
+

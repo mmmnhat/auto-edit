@@ -1,136 +1,114 @@
 ---
 name: content-shield
-description: Visual obscuration and watermark/logo/sensitive content shielding via OpenCV Tracking and Premiere Pro V2 Blur/Adjustment Layer. Automatically detects, tracks moving ROIs, and applies delogo, heavy Gaussian blur, or mosaic censor bars headlessly via FFmpeg NVENC or on Premiere Pro timelines. Use when the user wants to "che watermark", "che logo", "xóa logo", "làm mờ logo", "che vết thương", "che mặt", "content shield", "delogo", or "blur video".
+description: Direct video watermark, logo, sticker, and text spotting & removal via PaddleOCR-VL-1.5 ONNX INT4, LocateAnything-3B ONNX INT4, Temporal Edge Persistence (--sensitive), and Hybrid NVENC Delogo / Tiled Telea Stroke Inpainting. Replaces Premiere Pro Mask2 timeline blurring across D:\hey cat (Hey CAT), D:\aw (Animal Whoops), and D:\risa (Risa Go). Use when the user wants to "che watermark", "che logo", "xóa logo", "làm mờ logo", "che vết thương", "content shield", "delogo", or "blur video".
 ---
 
-# Content Shield: Visual Obscuration & Watermark Shielding Engine
+# Content Shield v2.1: Direct AI Spotting & NVENC Inpainting Engine
 
-`content-shield` is an intelligent visual protection and obscuration engine designed for automated editing workflows. It detects, tracks, and shields intrusive watermarks, broadcast channel logos, subtitles, phone numbers, license plates, faces, or sensitive graphic content.
+`content-shield` detects, tracks, and removes watermarks, channel logos, stickers, timestamps, burned-in captions, and emojis **directly inside `.mp4` video streams**, replacing Premiere Pro `AE.ADBE AEMask2` + `AE.Impact_Blur_FX` timeline blurring.
 
-It operates seamlessly in two modes:
-1. **Headless High-Speed NVENC**: Uses FFmpeg's spatial `delogo` interpolation or GPU-accelerated `boxblur` / `mosaic` to generate clean footage instantly.
-2. **Premiere Pro MCP Timeline Integration**: Creates an Adjustment Layer on Track `V2` (directly above footage on `V1`), applies Gaussian Blur / Fast Blur / Mosaic, and sets animated keyframes matching OpenCV motion tracking.
+It is the mandatory watermark-removal standard for the 3 `D:\` channels:
+- **Hey CAT** (`D:\hey cat`)
+- **Animal Whoops** (`D:\aw`)
+- **Risa Go** (`D:\risa`)
 
 ---
 
-## Architecture & Capabilities
+## Architecture & Detection Stack
 
 ```
-+-------------------------------------------------------------+
-|                     Video Input / Folder                    |
-+-------------------------------------------------------------+
-                              |
-       +----------------------+----------------------+
-       |                                             |
-[Preset Zones: TR, TL, BR, BL, BC]           [Auto-Pinpoint / ROI]
-(Broadcast bug, TikTok tag, subtitles)        (Temporal Edge Variance)
-       |                                             |
-       +----------------------+----------------------+
-                              |
-                     [OpenCV Tracking]
-             (Static or Dynamic MIL Tracker)
-                              |
-       +----------------------+----------------------+
-       |                                             |
-[FFmpeg NVENC Headless]                  [Premiere Pro MCP Bridge]
- • delogo (spatial interpolation)         • Track V2 Adjustment Layer
- • gaussian_blur (heavy privacy)          • Fast Blur / Gaussian Blur
- • mosaic (pixelated censor bar)          • Crop & Motion Keyframes
- • solid_mask (blackout)                  • scenes_context.json sync
++-----------------------------------------------------------------------+
+|                       Video Input / Clips Folder                      |
++-----------------------------------------------------------------------+
+                                   |
+              [1. Multi-Point Frame Sampling (8%..92% / 6%..94%)]
+                                   |
+        +--------------------------+--------------------------+
+        |                                                     |
+[2A. PaddleOCR-VL-1.5 ONNX INT4]             [2B. LocateAnything-3B + Temporal Edge]
+ • Prompt: "Spotting:"                        • --with-locate-anything: "watermark, channel logo, sticker"
+ • 4-vertex polygon <|LOC_x|><|LOC_y|>        • Temporal Edge Persistence (Sobel + High-Pass Median)
+ • Text watermarks, IDs, hard-subs            • --sensitive: CLAHE (3.8) + HighPass (2.8) + 7 Zoom Crops
+                                              • Symmetric Pillar Sidebar Sticker Detection
+        |                                                     |
+        +--------------------------+--------------------------+
+                                   |
+        [3. Horizontal Stroke Expansion, Corner Badge Pad & Clustering]
+         • _expand_horizontal_wm_box + is_corner_badge + TrackerMIL (--track)
+                                   |
+        [4. Direct Video Inpainting & Hardware Rendering (h264_nvenc)]
+         • hybrid_auto (default): static corners/stickers -> FFmpeg delogo;
+           text/captions/moving overlays -> tiled stroke_inpaint (INPAINT_TELEA r=6)
+         • Optional privacy masks: gaussian_blur, mosaic, solid_mask
 ```
 
----
-
-## Preset Zones & Modes
-
-### Preset Zones
-| Zone | Target Use Case | Default Relative Box `[rx, ry, rw, rh]` |
-| :--- | :--- | :--- |
-| `top_right` | TikTok account badge, live tag, channel icon | `[0.76, 0.02, 0.22, 0.12]` |
-| `top_left` | Broadcast TV bug, news network logo | `[0.02, 0.02, 0.22, 0.12]` |
-| `bottom_right` | Dashcam timestamp, recorder watermark | `[0.74, 0.86, 0.24, 0.12]` |
-| `bottom_left` | Camera brand logo, device watermark | `[0.02, 0.86, 0.24, 0.12]` |
-| `bottom_center` | Subtitles, ticker banner, contact hotline | `[0.10, 0.82, 0.80, 0.15]` |
-| `custom` | Custom pixel or normalized `[x, y, w, h]` box | Explicit coordinates |
-
-### Shield Modes
-1. **`delogo`**: Uses border spatial interpolation. Ideal for static corner logos, TV bugs, and translucent watermarks. Near-invisible removal.
-2. **`gaussian_blur`**: Heavy Gaussian blur ($r=35$). Ideal for sensitive injuries, gore, phone numbers, or license plates.
-3. **`mosaic`**: Pixelated blocky censor bars. Classic aesthetic for privacy protection.
-4. **`solid_mask`**: Opaque matte fill box.
+### Models & Local ONNX Runtime
+- **Primary (`PaddleOCR-VL-1.5` ONNX INT4):** `lbm364dl/PaddleOCR-VL-1.5-ONNX` (`E:\.cache\paddleocr_vl_onnx_int4`), prompt `"Spotting:"`.
+- **Supplementary (`LocateAnything-3B` ONNX INT4):** `Reza2kn/LocateAnything-3B-ONNX-WebGPU-INT4` (`E:\.cache\locateanything_onnx_int4`), enabled with `--with-locate-anything` for non-text graphic logos & stickers.
+- **GPU Acceleration:** Automatically registers CUDA 12 / cuDNN 9 DLLs from `D:\AgentMoment_v1.0.8_Client\AgentMoment_v1.0\automm\Lib\site-packages\torch\lib` so `onnxruntime` runs on RTX 3060 GPU alongside FFmpeg `h264_nvenc`.
 
 ---
 
-## Quickstart & CLI Reference
+## Direct Removal Modes (`hybrid_auto` Default)
 
-### 1. Preview Watermark Mask on Single Video
-```bash
-python e:\.agents\skills\content-shield\scripts\shield_cli.py \
-  --input "E:\path\to\clip.mp4" \
-  --zone top_right \
+1. **`hybrid_auto` (Default):**
+   - Routes static 4-corner logos and static graphic stickers (`temporal_edge_persistence`, `locate_anything_3b`) to **FFmpeg `delogo`**.
+   - Routes text watermarks, subtitles, mid-screen captions, and moving overlays to **Tiled `stroke_inpaint`**.
+2. **`stroke_inpaint`:**
+   - Uses horizontal strip tiling in `extract_stroke_mask` (Morphological Top-Hat / Black-Hat + Sobel, adaptive percentile threshold clamped `8..20`, `dilate iterations=3`) + `cv2.inpaint(..., inpaintRadius=6, cv2.INPAINT_TELEA)` including frame-edge support (`x <= 3`, `y <= 3`).
+3. **`delogo`:**
+   - Multi-box FFmpeg `delogo=x=...:y=...:w=...:h=...:show=0` spatial border interpolation in a single `h264_nvenc` pass.
+4. **`gaussian_blur` / `mosaic` / `solid_mask`:**
+   - Direct privacy/obscuration filters for injuries, sensitive objects, or manual `--roi` masks.
+
+---
+
+## Quickstart & Standard Commands (Recommended for `D:\hey cat`, `D:\aw`, `D:\risa`)
+
+### 1. Preview Before/After Detection (`--sensitive` + `--with-locate-anything`)
+```powershell
+python E:\.agents\skills\content-shield\scripts\shield_cli.py `
+  --input "D:\path\to\clip_or_folder" `
+  --with-locate-anything `
+  --sensitive `
   --preview
 ```
-*Generates `<clip_stem>_shield_preview.jpg` showing neon bounding box and simulated blur.*
+*Generates `<clip_stem>_shield_preview.jpg` (`BEFORE | AFTER`) for mandatory `read_file` / `view_file` visual verification.*
 
-### 2. Auto-Pinpoint & Render Clean Video (Headless NVENC)
-```bash
-python e:\.agents\skills\content-shield\scripts\shield_cli.py \
-  --input "E:\path\to\clip.mp4" \
-  --zone top_right \
-  --auto-pinpoint \
-  --mode delogo \
+### 2. Direct Clean Render for Ultra-Faint Logos, Watermarks & Stickers (`hybrid_auto`)
+```powershell
+python E:\.agents\skills\content-shield\scripts\shield_cli.py `
+  --input "D:\path\to\clips" `
+  --with-locate-anything `
+  --sensitive `
+  --mode hybrid_auto `
   --render
 ```
+*Always back up originals (e.g., `_backup_pre_shield`) before hot-swapping cleaned `.mp4` files into Premiere clip folders, and visually verify `AFTER` frames via `read_file`.*
 
-### 3. Track Moving Object & Generate Premiere Pro Plan
-```bash
-python e:\.agents\skills\content-shield\scripts\shield_cli.py \
-  --input "E:\path\to\clip.mp4" \
-  --roi "640,360,180,180" \
-  --track \
-  --premiere-plan
+### 3. Standalone `PaddleOCR-VL-1.5` Spotting / Diagnostic Manifest
+```powershell
+python E:\.agents\skills\content-shield\scripts\paddleocr_vl_engine.py `
+  --video "D:\path\to\clip.mp4" `
+  --samples 8 `
+  --sensitive `
+  --with-locate-anything
 ```
 
-### 4. Batch Shield All Clips from `scenes_context.json`
-```bash
-python e:\.agents\skills\content-shield\scripts\shield_cli.py \
-  --scenes-json "E:\test-dung-ai\output_clean_cut_18\scenes_context.json" \
-  --zone top_right \
-  --mode delogo \
+### 4. Manual Moving ROI or Legacy Zone Shielding
+```powershell
+python E:\.agents\skills\content-shield\scripts\shield_cli.py `
+  --input "D:\path\to\clip.mp4" `
+  --no-paddleocr `
+  --roi "640,360,180,180" `
+  --track `
+  --mode gaussian_blur `
   --render
 ```
-
-### 5. `LocateAnything-3B` (Local ONNX INT4 KV-Cache) Full-Source Watermark & Emoji Grounding Engine
-Runs 100% offline on `Python 3.14` (`onnxruntime` INT4 KV-Cache, cached at `E:\.cache\locateanything_onnx_int4`, `~2.8s/frame`, fixed `14x20 = 280` patch grid):
-```bash
-# Scan 100% of an episode's source clips (HEAD / MID / TAIL) inside active AECrop & VH viewport
-python E:\.agents\skills\content-shield\scripts\locate_anything_engine.py \
-  --task scan-all-sources \
-  --kb kb124 \
-  --out-dir "E:\ITV\_scene\locate_anything_test"
-
-# Audit Track V4 Emojis and Track V3 Mask2 on an episode
-python E:\.agents\skills\content-shield\scripts\locate_anything_engine.py \
-  --task audit-project \
-  --kb kb124 \
-  --out-dir "E:\ITV\_scene\locate_anything_test"
-```
-* **4-Group Full-Source Audit Protocol (Mandatory `read_file` verification on generated `sheet_01..12.jpg`):**
-  1. **Eliminate False Positives (`Che thừa`):** Remove `Mask2` boxes that mistakenly blur indoor furniture/objects inside the `AECrop` boundary (e.g. a kitchen fan near `x = 0.222` when `105` and `FAILARMY` are already outside the `22.2%` crop) or blur empty sky/walls in the wrong corner.
-  2. **Catch False Negatives & Leaks (`Che sót / Hở chữ`):** Detect opposite-corner watermarks (e.g., top-left `LA` `[0.030, 0.035, 0.120, 0.175]` when a template wrongly targeted top-right), widen bottom masks to cover full multi-word watermarks (`Funny Animals Pets` `[0.385, 0.925, 0.615, 1.02]`), and increase `EPISODE_VH_MOTION_OVERRIDE` to `(128.0, 0.500, 0.485)` when 2-line `ViralHog + ring.com` watermarks extend down to `y = 0.115`.
-  3. **Tighten Oversized Boxes (`Thu gọn Mask2`):** Shrink wide caption masks (`HAHAHAHA`, `HOHOHO!!!`, `Imou`, `failSide moment`) to match `LocateAnything-3B` OCR bounds (`+0.015` padding) so blur never spills onto characters' legs or faces.
-  4. **Ground Track V4 Impact Emojis:** Verify that `EPISODE_V4_EMOJI_SPEC` keyframes track the actual fallen body on the floor (never floating in mid-air above a fallen subject) and start directly on the impacted body part (e.g. pelvis/groin at rail contact).
 
 ---
 
-## Premiere Pro CLI & MCP Integration (High-Speed Channel Workflow)
-
-When shielding watermarks and cropping blurred margins in Premiere Pro via `premiere-cli` (`http://127.0.0.1:47823/command`):
-1. **Unblur & Sidebar Logo Removal (`Track V1`):**
-   - Apply `Crop` (`AE.ADBE AECrop`) directly on `V1` pillarboxed clips (`Left` & `Right` `15.5% – 35%`). This simultaneously strips blurred pillarbox sidebars AND removes sidebar logos (`LA`, `FAILARMY`, `TMAX`, `REC`, `MEC`, `22`).
-2. **Corner/Edge Logo Reframing (`Track V1`):**
-   - Compute `fit_scale = min(1920/w, 1080/h) * 100`. For clips with corner watermarks near the top/bottom edge (`ViralHog`, `DUMPERT`, `ring`, `TMAX`, `LA`, `Reddit`), scale by `~1.15x` (`1920x1080 -> 115%`, `1080x1920 -> 65%`, `720x1280 -> 95%`, `1280x720 -> 168%`) to push edge watermarks cleanly outside the `1080p` frame.
-3. **Deep In-Frame Logo Shield (`Track V2`):**
-   - Call `set-item-in-out` with `V1`'s exact `inPointSeconds` and `outPointSeconds`.
-   - Call `add-to-timeline` on `Track V2` (`trackIndex: 1`, which snapshots existing `A1` audio `nodeId`s and cleans up auto-linked `A2` audio so `A1` is untouched and `A2` stays 100% empty).
-   - Match `V1`'s `Scale`, then apply `Gaussian Blur` (`AE.Impact_Blur_FX`, `Amount: 20`) + `Crop` (`AE.ADBE AECrop`, `Edge Feather: 15`) around the logo ROI.
+## Channel Rules Summary (`D:\`)
+- **Hey CAT (`D:\hey cat`):** Strip all source watermarks/logos/stickers directly on `clips/p*.mp4` via `content-shield --sensitive --with-locate-anything` (`0` `Mask2` on Premiere; channel currently has no own logo/watermark).
+- **Animal Whoops (`D:\aw`):** Strip all source watermarks/logos directly on `clips/p*.mp4` via `content-shield --sensitive --with-locate-anything` (`0` `Mask2` on Premiere), then apply channel `intro.mp4` + logo/watermark (`aw6_3` / `aw1..aw4` spec) and export via Media Encoder preset `fhd-no-metadata`.
+- **Risa Go (`D:\risa`):** Strip all source watermarks/logos directly on `clips/p*.mp4` via `content-shield --sensitive --with-locate-anything` (`0` `Mask2` / `LA line` on Premiere), preserving `V1 bg blur` + `V2 Crop` + `V3 Adjustment` + `V4 logo risa.png` + `A1`.

@@ -286,6 +286,91 @@
           }
         ]
       },
+      "editorial_3step_policy": {
+        "engine_script": "E:/.agents/skills/visioncut/scripts/channel_3step_presets.py",
+        "topic_profile": "full_scene",
+        "allow_pillarbox_body": false,
+        "require_audio_gt_20db": true,
+        "hook_shortlist_count": 40,
+        "intro_hook_engine_script": "E:/.agents/skills/visioncut/scripts/itv_intro_hook_engine.py",
+        "hook_select_count": 11,
+        "intro_train_empirical_benchmarks": {
+          "sample_size_videos": 90,
+          "sample_size_shots": 1081,
+          "total_intro_dur_sec_p25_p50_p75": [
+            13.1,
+            15.06,
+            16.09
+          ],
+          "cold_open_dur_sec_p25_p50_p75": [
+            1.91,
+            2.61,
+            3.17
+          ],
+          "cold_open_2nd_over_1st_half_ratio_p50": 1.68,
+          "mid_shot_dur_sec_p25_p50_p75": [
+            0.67,
+            1.0,
+            1.33
+          ],
+          "finale_dur_sec_p50_p75": [
+            1.71,
+            2.17
+          ],
+          "shot_mad_mean_p25_p50_p75": [
+            5.05,
+            9.59,
+            15.82
+          ],
+          "shot_mad_max_p25_p50": [
+            13.16,
+            23.0
+          ],
+          "min_hook_burst_mad": 3.4,
+          "max_dark_ratio": 0.65,
+          "max_hooks_per_subject_cluster": 2,
+          "max_hooks_per_source": 4,
+          "required_roles": [
+            "cold_open",
+            "montage",
+            "micro_hit",
+            "camera_hit_finale"
+          ],
+          "prebuild_invariants": [
+            "IH1",
+            "IH2",
+            "IH3",
+            "IH4",
+            "IH5",
+            "IH6",
+            "IH7"
+          ]
+        },
+        "target_body_duration_s": 850.0,
+        "wave_cycle_sec": 68.0,
+        "hook_lockout_frac": 0.45,
+        "min_hook_payoff_frac": 0.35,
+        "max_vert_run": 3,
+        "zero_cross_episode_reuse": true,
+        "director_invariants": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6"
+        ],
+        "ai_vision_scorer": {
+          "script": "E:/.agents/skills/visioncut/scripts/api_grid_scorer.py",
+          "model": "gemini-3.8-flash",
+          "workers": 16,
+          "topic": "Viral fails, caught-on-camera surprises, funny human mishaps & reactions",
+          "reject_flags": [
+            "pc"
+          ],
+          "cache_enabled": true
+        }
+      },
       "emoji_impact_shield_policy": {
         "enabled": false,
         "rule": "No emoji required (0 emojis on Track V4)",
@@ -2805,11 +2890,43 @@
           "6. Enable <ScaleToFramePolicy>1</ScaleToFramePolicy> + default centered AE.ADBE Motion (0 extra FX).",
           "7. Run BFS ObjectID canonicalization from Project ObjectID=1."
         ]
+      },
+      "editorial_3step_policy": {
+        "engine_script": "E:/.agents/skills/visioncut/scripts/channel_3step_presets.py",
+        "topic_profile": "full_scene",
+        "allow_pillarbox_body": true,
+        "require_audio_gt_20db": true,
+        "hook_shortlist_count": 12,
+        "hook_select_count": 1,
+        "target_body_duration_s": 889.0,
+        "wave_cycle_sec": 68.0,
+        "hook_lockout_frac": 0.45,
+        "min_hook_payoff_frac": 0.35,
+        "max_vert_run": 3,
+        "zero_cross_episode_reuse": true,
+        "director_invariants": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6"
+        ],
+        "ai_vision_scorer": {
+          "script": "E:/.agents/skills/visioncut/scripts/api_grid_scorer.py",
+          "model": "gemini-3.8-flash",
+          "workers": 16,
+          "topic": "Funny fails, physical comedy, unexpected mishaps, stunts",
+          "reject_flags": [
+            "pc"
+          ],
+          "cache_enabled": true
+        }
       }
     },
     "animal_whoops": {
       "name": "Animal Whoops",
-      "workspace_pattern": "E:\\Animal Whoops\\aw*",
+      "workspace_pattern": "D:\\aw\\aw*",
       "resolution": [
         1920,
         1080
@@ -2823,14 +2940,248 @@
         "animal_welfare_gate": "Strictly exclude any scenes involving harsh/violent physical impacts, dangerous falls, or harm/distress to animals."
       },
       "tracks": {
-        "V5": "Watermark: E:\\Video Asset\\Animal Whoops\\wtm.jpg | Position 960:940 (0.5 : 0.87037038803100586), Scale 30, Opacity 10%, Blend Mode Screen (17), spanning Hook (0..hook_end) and Body (intro_end..end)",
-        "V4": "Channel Logo: E:\\Video Asset\\Animal Whoops\\Logo Animal Whoops.png | Position 1820:100 (0.94791668653488159 : 0.092592589557170868), Scale 12, spanning Hook (0..hook_end) and Body (intro_end..end)",
-        "V3": "Primary Video Track: Hook (screen 15 candidate sources from body, select top 3 sources duplicated at start before intro) -> Intro (E:\\Video Asset\\Animal Whoops\\intro.mp4, 6.006s, Scale 50) -> Body clips with Speed 106% (PlaybackSpeed=1.06, Optical Flow / TimeInterpolationType=2), Crop blurred sidebars if present (AE.ADBE AECrop), Transform (AE.ADBE Geometry2: Scale=120, Rotation=3), Horizontal Flip (AE.ADBE Horizontal Flip), and Lumetri Color",
+        "V5": "Watermark: E:\\Video Asset\\Animal Whoops\\wtm.jpg | Position 960:940 (0.5 : 0.87037038803100586), Scale 30, Opacity 10%, Blend Mode Screen (17), spanning Hook (0..hook_end) and Body (intro_end..end) [or V4 Position 960:960, Scale 25, Opacity 25, BlendMode 4 in aw6_3 XML batch]",
+        "V4": "Channel Logo: E:\\Video Asset\\Animal Whoops\\Logo Animal Whoops.png | Position 1820:100 (0.94791668653488159 : 0.092592589557170868), Scale 12, spanning Hook (0..hook_end) and Body (intro_end..end) [or _logo_kenh_1920x1080.png on V3 in aw6_3 XML batch]",
+        "V3": "Primary Video Track: Hook (screen 15 candidate sources from body, select top 3 sources duplicated at start before intro) -> Intro (E:\\Video Asset\\Animal Whoops\\intro.mp4, 6.006s, Scale 50) -> Body clips with Speed 106% (PlaybackSpeed=1.06, Optical Flow / TimeInterpolationType=2), Crop blurred sidebars if present (AE.ADBE AECrop), Transform (AE.ADBE Geometry2: Scale=120, Rotation=3), Horizontal Flip (AE.ADBE Horizontal Flip), and Lumetri Color (0 Mask2; clean watermarks directly via content-shield)",
         "V2": "Adjustment Layer spanning Hook (0..hook_end) and Body (intro_end..end) with Lumetri Color (AE.ADBE Lumetri: Exposure = -5.0)",
         "V1": "Duplicate 1:1 from Track V3 Hook + Body clips without FX, OG (DefaultMotion=true, AE.ADBE Motion Scale=100, Position=0.5:0.5, Rotation=0, synced at Speed 106% Optical Flow)",
         "A1": "Original Audio: 3 Hook clips + intro.mp4 + Body clips synced 1:1 with Track V3 (PlaybackSpeed=1.06, MaintainAudioPitch=true, 100% audible > 20dB, 0 muted clips)",
         "A2": "Comedy / Reaction SFX",
         "A3": "Secondary SFX"
+      },
+      "editorial_3step_policy": {
+        "engine_script": "E:/.agents/skills/visioncut/scripts/channel_3step_presets.py",
+        "topic_profile": "full_scene",
+        "allow_pillarbox_body": true,
+        "require_audio_gt_20db": true,
+        "hook_shortlist_count": 15,
+        "hook_select_count": 3,
+        "target_body_duration_s": 932.0,
+        "playback_speed": 1.06,
+        "wave_cycle_sec": 68.0,
+        "hook_lockout_frac": 0.45,
+        "min_hook_payoff_frac": 0.35,
+        "max_vert_run": 3,
+        "zero_cross_episode_reuse": true,
+        "director_invariants": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6"
+        ],
+        "ai_vision_scorer": {
+          "script": "E:/.agents/skills/visioncut/scripts/api_grid_scorer.py",
+          "model": "gemini-3.8-flash",
+          "workers": 16,
+          "topic": "Funny animals, cute pets doing silly, clumsy or wholesome tricks",
+          "reject_flags": [
+            "pc"
+          ],
+          "cache_enabled": true
+        }
+      },
+      "xml_batch_fps": 30.0,
+      "direct_video_watermark_removal": {
+        "enabled": true,
+        "engine": "content-shield (PaddleOCR-VL-1.5 ONNX INT4 + LocateAnything-3B ONNX INT4 + Temporal Edge Persistence --sensitive + hybrid_auto NVENC delogo / tiled Telea stroke_inpaint)",
+        "cli": "python E:\\.agents\\skills\\content-shield\\scripts\\shield_cli.py --input \"<clips_dir>\" --with-locate-anything --sensitive --mode hybrid_auto --render",
+        "zero_premiere_mask2": true
+      },
+      "xml_batch_policy": {
+        "layout": "D:\\aw\\awN\\awN_1..awN_3 -> awN.prproj at parent level with 3 clean source bins + 3 sequences",
+        "hook_rule": "Duplicate 3 crisp, funny, impactful scenes totaling ~9s (~3s each) at start before intro.mp4",
+        "intro_asset": "E:\\Video Asset\\Animal Whoops\\intro.mp4",
+        "channel_branding_aw6_3_ref": {
+          "logo": "_logo_kenh_1920x1080.png (2 segments on V3: before and after intro.mp4, blank during intro)",
+          "watermark": "E:\\Video Asset\\Animal Whoops\\wtm.jpg (full timeline on V4: Position=[0.5, 0.8888888955116272] / 960:960, Scale=25%, Opacity=25%, BlendMode=4)"
+        },
+        "export": {
+          "encoder": "Adobe Media Encoder",
+          "preset": "fhd-no-metadata",
+          "destination_root": "\\\\AMZDriver\\Minh Nhật\\Animal Whoops"
+        }
+      }
+    },
+    "risa_go": {
+      "name": "Risa Go",
+      "workspace_pattern": "D:\\risa\\kb*",
+      "reference_project": "D:\\risa\\kb1-4\\VIDEO\\kb1-4.prproj",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "fps": 30.0,
+      "timebase_ticks": 8467200000,
+      "style_reference": {
+        "editorial_identity": "10-Minute Spanish/International Comedy & Meme Compilation (~600s..625s @ 30fps, Direct Cold-Open W-Curve without Separate Intro Hook, Direct Content-Shield Watermark Removal on .mp4, V1/V2 Dual-Layer Blur-Background Crop on Pillarboxed Clips, V3 Global Adjustment Layer Lumetri [lut @1 bao ve mat] + Noise, V4 Top-Right logo risa.png, A1 Original Audio Only / Zero SFX / Zero BGM / Zero VO)",
+        "core_principles": [
+          "1. ~10-Minute Full-Scene Multi-Source Mix (~600s..625s, ~78..83 clips @ 30fps): Preserve complete comedy timing and reactions of each clip without mechanical fast-cut truncation, mixing fairly across source videos (<=47% max source share) with 0 duplicate clips within or across episodes.",
+          "2. Direct W-Curve Opener (0 Separate Intro Hook): Start directly at 0.000s with a crisp >=P70 visual punchline clip on V1 rather than duplicating a pre-intro teaser segment.",
+          "3. Direct Content-Shield Cleaning + Dual-Layer Blurred-Sidebar Upgrade (V1 bg blur + V2 Crop): Clean all corner/mid/faint watermarks directly on .mp4 via content-shield (--with-locate-anything --sensitive --mode hybrid_auto --render; 0 Mask2 / LA line on Premiere). Keep crisp 16:9 clips clean on V1 (DefaultMotion=true); for pillarboxed vertical/square clips, render V1 as blurred backdrop (Motion Scale=500%, Gaussian Blur AE.Impact_Blur_FX Amount=3, Thickness=3) and V2 as foreground cropped sharp center (AE.ADBE AECrop Left=Right=detected_pct).",
+          "4. Track V3 Global Visual Signature (0..End Adjustment Layer): Apply Lumetri Color [lut @1 bao ve mat] (Temp=30, Tint=-2, Exposure=0.2, Contrast=10, Highlights=-10, Saturation=105) + Noise (AE.ADBE_Noise_FX Intensity=10, Shadows/Midtones/Highlights=10, Saturation=50, Blend Mode=4, Master=100) across the full sequence.",
+          "5. Track V4 Brand Logo (0..End): Place E:\\Video Asset\\Risa\\logo risa.png at Position=[0.94791668653488159, 0.092592589557170868] (1820, 100), Scale=12%.",
+          "6. Pure A1 Original Audio (Zero VO / Zero SFX / Zero BGM / Strict >20dB Gate) & Child/Animal Safety (pc reject)."
+        ]
+      },
+      "tracks": {
+        "V1": "Primary 16:9 Clips (DefaultMotion=true) OR Background Blur Base for pillarboxed clips (Motion Scale=500%, Gaussian Blur AE.Impact_Blur_FX [bg blur] Amount=3, Thickness=3, Edge Behavior=1); source watermarks cleaned directly via content-shield (0 Mask2)",
+        "V2": "Foreground Cropped Center for Dual-Layer Pillarboxed Clips (AE.ADBE AECrop Left=Right=24%..34%); empty on clean 16:9 segments",
+        "V3": "Full-Timeline Adjustment Layer (0..End): Lumetri Color [lut @1 bao ve mat] (Temp=30, Tint=-2, Exposure=0.2, Contrast=10, Highlights=-10, Saturation=105) + Noise (AE.ADBE_Noise_FX Intensity=10, Blend Mode=4, Master=100)",
+        "V4": "Top-Right Channel Logo (0..End): E:\\Video Asset\\Risa\\logo risa.png (Position=[0.94791668653488159, 0.092592589557170868], Scale=12%, Anchor Point=[0.5, 0.5])",
+        "A1": "Original Camera Audio synced 1:1 with V1 (100% audible > 20dB, peak_db > -20 dB; Zero SFX, Zero BGM, Zero VO)"
+      },
+      "v3_adjustment_layer_params": {
+        "lumetri": {
+          "instance_name": "lut @1 bao ve mat",
+          "Temperature": 30.0,
+          "Tint": -2.0,
+          "Exposure": 0.2,
+          "Contrast": 10.0,
+          "Highlights": -10.0,
+          "Saturation": 105.0
+        },
+        "noise": {
+          "match_name": "AE.ADBE_Noise_FX",
+          "Intensity": 10.0,
+          "Shadows": 10.0,
+          "Midtones": 10.0,
+          "Highlights": 10.0,
+          "Uniform_Intensity": true,
+          "Saturation": 50.0,
+          "Blend_Mode": 4,
+          "Master": 100.0,
+          "Preserve_Alpha": true
+        }
+      },
+      "v4_logo_params": {
+        "path": "E:\\Video Asset\\Risa\\logo risa.png",
+        "Position": [
+          0.9479166865348816,
+          0.09259258955717087
+        ],
+        "Scale": 12.0,
+        "Anchor_Point": [
+          0.5,
+          0.5
+        ]
+      },
+      "sfx_peak_sync_policy": {
+        "sfx_enabled": false,
+        "bgm_enabled": false,
+        "vo_enabled": false,
+        "emoji_enabled": false
+      },
+      "editorial_3step_policy": {
+        "engine_script": "E:/.agents/skills/visioncut/scripts/channel_3step_presets.py",
+        "builder_script": "E:/.agents/skills/visioncut/scripts/risa_build_episodes.py",
+        "topic_profile": "full_scene",
+        "fps": 30.0,
+        "allow_pillarbox_body": true,
+        "require_audio_gt_20db": true,
+        "hook_shortlist_count": 12,
+        "hook_select_count": 0,
+        "target_body_duration_s": 610.0,
+        "wave_cycle_sec": 68.0,
+        "hook_lockout_frac": 0.0,
+        "min_hook_payoff_frac": 0.0,
+        "max_vert_run": 3,
+        "zero_cross_episode_reuse": true,
+        "director_invariants": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6"
+        ],
+        "ai_vision_scorer": {
+          "script": "E:/.agents/skills/visioncut/scripts/api_grid_scorer.py",
+          "model": "gemini-3.8-flash",
+          "workers": 16,
+          "topic": "Funny Latin & international comedy fails, unexpected pranks, memes, humorous reactions",
+          "reject_flags": [
+            "pc"
+          ],
+          "cache_enabled": true
+        }
+      },
+      "direct_video_watermark_removal": {
+        "enabled": true,
+        "engine": "content-shield (PaddleOCR-VL-1.5 ONNX INT4 + LocateAnything-3B ONNX INT4 + Temporal Edge Persistence --sensitive + hybrid_auto NVENC delogo / tiled Telea stroke_inpaint)",
+        "cli": "python E:\\.agents\\skills\\content-shield\\scripts\\shield_cli.py --input \"<clips_dir>\" --with-locate-anything --sensitive --mode hybrid_auto --render",
+        "zero_premiere_mask2": true
+      }
+    },
+    "hey_cat": {
+      "name": "Hey CAT",
+      "workspace_pattern": "D:\\hey cat\\cat*",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "fps": 30.0,
+      "timebase_ticks": 8467200000,
+      "intro_asset": "E:\\Video Asset\\Hey CAT\\intro.mp4",
+      "intro_duration_s": 1.792,
+      "has_channel_logo": false,
+      "has_channel_watermark": false,
+      "direct_video_watermark_removal": {
+        "enabled": true,
+        "engine": "content-shield (PaddleOCR-VL-1.5 ONNX INT4 + LocateAnything-3B ONNX INT4 + Temporal Edge Persistence --sensitive + hybrid_auto NVENC delogo / tiled Telea stroke_inpaint)",
+        "cli": "python E:\\.agents\\skills\\content-shield\\scripts\\shield_cli.py --input \"<clips_dir>\" --with-locate-anything --sensitive --mode hybrid_auto --render",
+        "zero_premiere_mask2": true
+      },
+      "xml_batch_policy": {
+        "layout": "D:\\hey cat\\catN\\cat1..catM -> catN.prproj at parent level with separate source bins + sequences per episode XML",
+        "hook_rule": "Select top 3 crisp, funny, impactful cat/pet clips (~9s total, ~3s each), duplicate at start before intro.mp4",
+        "intro_asset": "E:\\Video Asset\\Hey CAT\\intro.mp4",
+        "channel_branding": "None currently (hey_cat has no channel logo or watermark overlay yet)"
+      },
+      "content_selection_rules": {
+        "quality_and_clarity_gate": "Strictly exclude blurry, low-resolution, heavily pixelated, dark/overexposed, or visually unclear cat/pet clips.",
+        "audio_gate": "Require clear original audio (> 20dB / diem_tieng > 20 / peak_db > -20 dB; 0 silent clips).",
+        "deduplication_gate": "Zero duplicate scenes within an episode (except the 3 intentional opening Hook clips) and zero cross-episode reuse.",
+        "animal_welfare_gate": "Strictly exclude any scenes involving mistreatment, hitting, severe harm, or distress to cats/animals."
+      },
+      "tracks": {
+        "V1": "Primary Video Track: 3 duplicated Hook clips (~9s total) -> E:\\Video Asset\\Hey CAT\\intro.mp4 (~1.79s) -> Full-scene Body clips (cleaned directly via content-shield --sensitive --with-locate-anything; 0 Mask2)",
+        "A1": "Original Camera Audio + intro.mp4 audio synced 1:1 with V1 (> 20dB, 0 muted clips)"
+      },
+      "editorial_3step_policy": {
+        "engine_script": "E:/.agents/skills/visioncut/scripts/channel_3step_presets.py",
+        "topic_profile": "full_scene",
+        "fps": 30.0,
+        "allow_pillarbox_body": true,
+        "require_audio_gt_20db": true,
+        "hook_shortlist_count": 15,
+        "hook_select_count": 3,
+        "target_body_duration_s": 605.0,
+        "playback_speed": 1.0,
+        "wave_cycle_sec": 68.0,
+        "hook_lockout_frac": 0.45,
+        "min_hook_payoff_frac": 0.35,
+        "max_vert_run": 3,
+        "zero_cross_episode_reuse": true,
+        "director_invariants": [
+          "D1",
+          "D2",
+          "D3",
+          "D4",
+          "D5",
+          "D6"
+        ],
+        "ai_vision_scorer": {
+          "script": "E:/.agents/skills/visioncut/scripts/api_grid_scorer.py",
+          "model": "gemini-3.8-flash",
+          "workers": 16,
+          "topic": "Funny cats, playful kittens, unexpected feline chaos & cute pet reactions",
+          "reject_flags": [
+            "pc"
+          ],
+          "cache_enabled": true
+        }
       }
     }
   },

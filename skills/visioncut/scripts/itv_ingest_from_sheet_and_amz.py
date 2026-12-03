@@ -497,6 +497,10 @@ if __name__ == "__main__":
     parser.add_argument("--sheet-csv", required=False, help="Path to exported Google Sheet CSV")
     parser.add_argument("--amz-json", required=False, help="Path to exported AMZTool script JSON")
     parser.add_argument("--amz-zip", required=False, help="Path to downloaded AMZTool footage ZIP")
+    parser.add_argument("--prepare-3step", action="store_true", help="Chay 3-Step scan + 4-Beat grid + Top-40->11 W-Curve draft cho tap ITV")
+    parser.add_argument("--score-ai", action="store_true", help="Cham luoi 4-Beat song song bang gemini-3.8-flash truoc khi loc Top-40 -> 11 Hook & W-Curve")
+    parser.add_argument("--ai-model", default="gemini-3.8-flash", help="Model API cham luoi (mac dinh gemini-3.8-flash)")
+    parser.add_argument("--ai-workers", type=int, default=16, help="So luong song song khi goi API cham luoi")
     args = parser.parse_args()
 
     proj_dir = rf"E:\ITV\Project\{args.kb}"
@@ -520,3 +524,56 @@ if __name__ == "__main__":
 
     if os.path.exists(json_path):
         slice_amz_part2_clips(json_path, out_folder)
+
+    if args.prepare_3step:
+        _scripts_dir = os.path.dirname(os.path.abspath(__file__))
+        if _scripts_dir not in sys.path:
+            sys.path.insert(0, _scripts_dir)
+        import editorial_3step_engine as e3
+        import channel_3step_presets as c3
+
+        src_dir = os.path.join(proj_dir, "source")
+        cand_dirs = [d for d in (src_dir, out_folder) if os.path.isdir(d)]
+        clip_paths = []
+        for d in cand_dirs:
+            for fn in sorted(os.listdir(d)):
+                if fn.lower().endswith(".mp4") and not fn.endswith(".orig.mp4"):
+                    clip_paths.append(os.path.join(d, fn))
+        if clip_paths:
+            state_dir = os.path.join(proj_dir, "state")
+            grid_dir = os.path.join(state_dir, "3step_grids")
+            os.makedirs(state_dir, exist_ok=True)
+            scanned = e3.inspect_clips_to_events(clip_paths, cache_path=os.path.join(state_dir, "probe_cache.json"))
+            prepped = c3.prepare_channel_events(scanned, "itv_moments")
+            ai_summary = None
+            if args.score_ai:
+                ai_res = c3.score_channel_events_with_vision_api(
+                    prepped,
+                    "itv_moments",
+                    grid_dir=os.path.join(grid_dir, "all_scenes_4beat"),
+                    model=args.ai_model,
+                    workers=args.ai_workers,
+                    cache_path=os.path.join(state_dir, "ai_score_cache.json"),
+                )
+                prepped = ai_res["events"] or ai_res["all_scored_events"]
+                ai_summary = {k: ai_res[k] for k in ("model", "total_shards", "cache_hits", "elapsed_s")}
+                print(
+                    f"[ITV AI Scorer] model={ai_res['model']} | shards={ai_res['total_shards']} "
+                    f"(cache={ai_res['cache_hits']}) | elapsed={ai_res['elapsed_s']}s | "
+                    f"kept={len(prepped)} | rejected_pc={len(ai_res['rejected_events'])}"
+                )
+            grids = c3.generate_channel_4beat_and_hook_grids(prepped, "itv_moments", grid_dir)
+            plan = c3.apply_channel_3step_sequencing(prepped, "itv_moments", num_episodes=1)
+            with open(os.path.join(state_dir, "events_3step.json"), "w", encoding="utf-8") as fp:
+                json.dump({"channel": "itv_moments", "ai": ai_summary, "events": prepped}, fp, indent=2, ensure_ascii=False)
+            with open(os.path.join(state_dir, "plan_3step_draft.json"), "w", encoding="utf-8") as fp:
+                json.dump(plan, fp, indent=2, ensure_ascii=False)
+            ep0 = plan["episodes"][0] if plan["episodes"] else {}
+            qa0 = ep0.get("qa", {})
+            print(
+                f"[ITV 3-Step Prep] scanned={len(prepped)} | top40_hooks={len(grids['hook_shortlist_ids'])} | "
+                f"recommended_11={len(ep0.get('hooks', []))} | body_clips={len(ep0.get('body', []))} | "
+                f"QA={'PASS' if qa0.get('dat') else 'WARN'} errors={qa0.get('loi', [])}"
+            )
+        else:
+            print(f"[ITV 3-Step Prep] Khong tim thay clip .mp4 nao trong {cand_dirs}")

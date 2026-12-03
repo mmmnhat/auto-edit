@@ -1,13 +1,46 @@
 {
   "skill_name": "content-shield",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "author": "Antigravity Agentic Studio",
-  "description": "Visual obscuration & watermark/logo/sensitive content shielding via OpenCV Tracking & Premiere Pro V2 Blur",
-  "default_mode": "delogo",
+  "description": "AI-driven direct video watermark/logo/text detection & removal via PaddleOCR-VL-1.5 ONNX INT4, LocateAnything-3B ONNX INT4, Temporal Edge Persistence (--sensitive CLAHE/HighPass/Zoomed-Crops/Sidebar-Sticker), TrackerMIL, and Hybrid Delogo/Tiled Stroke-Inpaint hardware NVENC rendering",
+  "default_mode": "hybrid_auto",
+  "applied_channels": [
+    "hey_cat",
+    "animal_whoops",
+    "risa_go"
+  ],
+  "detection": {
+    "primary": "PaddleOCR-VL-1.5-ONNX-INT4",
+    "paddleocr_cache": "E:\\.cache\\paddleocr_vl_onnx_int4",
+    "supplementary": "LocateAnything-3B-ONNX-INT4",
+    "locate_anything_cache": "E:\\.cache\\locateanything_onnx_int4",
+    "prompt": "Spotting:",
+    "locate_anything_category": "watermark, channel logo, sticker",
+    "temporal_edge_persistence": true,
+    "sensitive_faint_mode": true,
+    "sensitive_params": {
+      "min_samples": 8,
+      "sample_range": [0.06, 0.94],
+      "clahe_clip_limit": 3.8,
+      "highpass_gain": 2.8,
+      "zoom_crops": 7,
+      "sidebar_pillarbox_sticker_detection": true,
+      "expand_horizontal_ocr_strokes": true,
+      "cuda_dll_dir": "D:\\AgentMoment_v1.0.8_Client\\AgentMoment_v1.0\\automm\\Lib\\site-packages\\torch\\lib"
+    }
+  },
   "modes": {
+    "hybrid_auto": {
+      "description": "Default mode: static 4-corner logos and graphic stickers use FFmpeg delogo interpolation; center/mid/moving text/watermarks use tiled Morphological Top-Hat/Black-Hat + Sobel stroke extraction with cv2.INPAINT_TELEA, rendered via h264_nvenc.",
+      "render_codec": "h264_nvenc"
+    },
     "delogo": {
-      "description": "FFmpeg delogo filter: smooth spatial interpolation of border pixels, virtually invisible removal of static bugs and watermarks.",
+      "description": "FFmpeg delogo filter: smooth spatial interpolation of border pixels, virtually invisible removal of static corner bugs and watermarks.",
       "feather": 2
+    },
+    "stroke_inpaint": {
+      "description": "Tiled Morphological Top-Hat / Black-Hat + Sobel stroke mask (threshold 8..20) + OpenCV INPAINT_TELEA for center/moving/faint text and watermarks.",
+      "inpaint_radius": 6
     },
     "gaussian_blur": {
       "description": "Heavy Gaussian Blur (radius 25-45) for privacy, license plates, sensitive wounds or adult elements.",
@@ -48,8 +81,8 @@
     }
   },
   "tracking": {
-    "default_tracker": "CSRT",
-    "supported_trackers": ["CSRT", "KCF", "TEMPLATE", "STATIC"],
+    "default_tracker": "MIL",
+    "supported_trackers": ["MIL", "STATIC"],
     "sample_step_frames": 2,
     "confidence_threshold": 0.45
   },

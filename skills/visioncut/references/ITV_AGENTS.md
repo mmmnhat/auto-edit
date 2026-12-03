@@ -38,9 +38,19 @@ Bộ quy tắc bắt buộc khi băm source, lọc cảnh và dựng timeline `.
 10. **Quy tắc chọn Intro Hook (`Top-40 to 11 Intro Hook Selection Rule`):**
     - Trong mỗi tập video, trước tiên lọc ra **`40 cảnh hay nhất` (Top 40 Best Scenes)** của tập (ưu tiên khung ngang `16:9` sắc nét, chuyển động cao trào mạnh, âm thanh hiện trường sống động).
     - Sau đó, từ 40 cảnh hay nhất này (kết hợp kiểm duyệt trực quan bằng mắt AI trên Contact Sheet), **sàng lọc ra đúng `11 cảnh xuất sắc nhất` (11 Intro Hook Scenes)** có khoảnh khắc Climax trực diện, bùng nổ nhất để dựng phần **Intro Hook** ở đầu video (cắt `InPoint..OutPoint` trúng ngay đỉnh va chạm/cao trào của từng cảnh).
+    - **Chuẩn học từ 90 video `Intro train` & `kb132..kb136` (`itv_intro_hook_engine.py`, bất biến `IH1..IH7`):** Tuyệt đối loại bỏ cảnh đứng yên trong 1s (`hook_burst_mad < 3.4`), cảnh tối mờ (`dark_ratio >= 0.65`), hạn chế thanh chữ đáy đè `V8`, giới hạn `<= 2` clip cùng `subject_cluster` (0 độc tôn 1 chủ đề), khớp vai trò (`Hook #1` Cold Open `Part B > Part A` với tỉ lệ tăng p50=`1.68x`; `Hooks #5, #10` Micro-Hit; `Hook #11` Camera-Hit/POV Finale đâm vào `Warning`), cắt 24fps+audio trúng vùng `burst_05s` và bắt buộc hậu kiểm bằng mắt AI trên `state/<kb>_intro_hook_verify.jpg`.
 11. **Không dùng lại những cảnh đã dùng trong kịch bản kế tiếp (`No Scene Reuse Across Subsequent Scripts`):**
     - Mọi cảnh đã được tuyển chọn và sử dụng trong một kịch bản/tập video **tuyệt đối không được dùng lại** trong kịch bản kế tiếp (và các kịch bản về sau).
     - Bắt buộc lưu vết và đối chiếu chéo toàn bộ cảnh mới với kho lịch sử các cảnh đã dùng của các tập trước (so khớp `Source Video ID + Time Interval` và `Multi-anchor Active-Core pHash/dHash/Patch L1 + Flip-Invariant`) để loại bỏ ngay lập tức mọi cảnh đã từng xuất hiện.
+
+---
+
+## 🧩 Thuật Toán Biên Tập 3 Bước Cho Kênh ITV (`channel_3step_presets.py` + `gemini-3.8-flash`)
+
+- **CLI & Adapter:** `python E:\.agents\skills\visioncut\scripts\itv_ingest_from_sheet_and_amz.py ... --prepare-3step --score-ai` hoặc `python E:\.agents\skills\visioncut\scripts\channel_3step_presets.py run-3step --channel itv ...`
+- **1. Gom sự kiện & Cắt đoạn (`full_scene` + `16:9`):** Giữ trọn vẹn 100% nội dung cảnh (`0` cắt cụt), ưu tiên khung ngang `16:9` (`allow_pillarbox_body=false`), `diem_tieng > 20` (`peak_db > -20 dB`), `0` trùng lặp, `0` tác động mạnh trẻ em/động vật.
+- **2. Chấm cảnh `gemini-3.8-flash` & Lọc Hook `Top 40 -> 11`:** Xuất lưới 4-Beat `luoi_NN.jpg`, chấm song song `16` luồng qua `api_grid_scorer.py` (lấy `mo_ta` chuẩn xác cho VO `A2` + đỉnh `cf` + lọc cờ `'pc'`), lập Top-40 ứng viên Hook và sàng lọc **11 cảnh Climax mạnh nhất** đưa lên Intro Hook (cùng Warning Bridge nếu bật `bridge_hook_ids`), `A2` ITV 5 VO + `V5` Sub, `0` Emoji / `0` SFX / `0` Blur-Crop.
+- **3. Xếp W-Curve `~68s` & QA `D1..D6`:** Tổng thời lượng `~900s` (`~15m`), `0` dùng lại cảnh ở kịch bản kế tiếp, khóa trả Hook `>= 45%` (`D2 >= 35%`, trừ `bridge_hook_ids` nếu có), kiểm 6 bất biến `D1..D6`.
 
 ---
 

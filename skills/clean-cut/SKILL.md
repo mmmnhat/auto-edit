@@ -132,3 +132,12 @@ output_clean_cut/
 │   └── ...
 └── scenes_context.json         ← Manifest đầy đủ cho Premiere Pro MCP
 ```
+
+---
+
+## 🧩 Mở Rộng Gom Sự Kiện & Cắt Đoạn (VisionCut 3-Step Engine)
+- Để dùng thêm bộ gom sự kiện `Center-ROI` + quy tắc bố cục/âm thanh 3 dải, neo đáy RMS (`snap_to_audio_valley`), tỉa đoạn transition nhiễu (`trim_boundary_stubs`), và xuất bảng lưới 4-Beat `luoi_NN.jpg` từ `scenes_context.json`:
+  ```powershell
+  python E:\.agents\skills\visioncut\scripts\editorial_3step_engine.py grid-4beat --events-json output_clean_cut/scenes_context.json --out-dir output_clean_cut/4beat_grids
+  ```
+

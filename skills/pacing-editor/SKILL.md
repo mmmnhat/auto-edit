@@ -129,3 +129,13 @@ python .agents/skills/pacing-editor/scripts/pacing_cli.py \
 1. `pacing_cli.py` automatically generates a standardized `manifests/<sequence_name>_manifest.xml`.
 2. Call `import_fcp_xml(filePath="path/to/manifest.xml")` — exactly **ONE tool call**.
 3. Premiere Pro imports all 5 tracks, source trims, and markers natively.
+
+---
+
+## 🧩 Long-Form W-Curve Sequencing & Director QA (`editorial_3step_engine.py`)
+For multi-source 15-minute episodes needing 4-Beat AI scoring (`10/80/10`), cross-episode zero-reuse dealing, periodic `~68s` W-Curve retention (`Hook Lockout >=35-45%`, `16:9/9:16` breathing, anti-clustering), and `D1..D6` verification:
+```powershell
+python E:\.agents\skills\visioncut\scripts\editorial_3step_engine.py sequence --events-json events_scored.json --out-json episode_script.json --target-duration 900
+python E:\.agents\skills\visioncut\scripts\editorial_3step_engine.py qa-script --script-json episode_script.json
+```
+

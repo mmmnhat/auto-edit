@@ -110,6 +110,24 @@ def save_library_index(index_path, data):
     except Exception as e:
         print(f"Warning: Failed to save library index: {e}")
 
+def _load_hw_guard():
+    try:
+        import importlib.util
+        from pathlib import Path
+
+        gp = Path(__file__).resolve().parents[2] / "visioncut" / "scripts" / "hw_guard.py"
+        if not gp.exists():
+            return None
+        spec = importlib.util.spec_from_file_location("visioncut_hw_guard", str(gp))
+        if spec is None or spec.loader is None:
+            return None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
 @functools.lru_cache(maxsize=1)
 def get_best_encoder(user_choice="auto"):
     if user_choice != "auto":
@@ -688,8 +706,10 @@ def run_clean_cut(video_path, output_dir=None, prefix=None, threshold=None, min_
     # Release VideoCapture handle once all keyframes, unblur, and filmstrips are finished
     cap.release()
 
-    # 7. Hardware Export (Parallel Multi-Worker Engine)
-    print(f"\n[Clean-Cut Milestone 3] Exporting {len(final_scenes)} clean clips via {encoder} (Parallel x4)...")
+    # 7. Hardware Export (Bounded Cross-Process GPU + CPU Overflow Engine)
+    hw_guard = _load_hw_guard()
+    safe_workers = hw_guard.choose_safe_worker_count(requested=4, cap=4) if hw_guard else 4
+    print(f"\n[Clean-Cut Milestone 3] Exporting {len(final_scenes)} clean clips via {encoder} (Workers x{safe_workers})...")
     
     def export_clip(item):
         cb = item["crop_box"]
@@ -699,32 +719,46 @@ def run_clean_cut(video_path, output_dir=None, prefix=None, threshold=None, min_
             
         safe_start = item["start_time"]
         safe_dur = max(0.2, item["duration"])
-
-        cmd = ["ffmpeg", "-y"]
-        if "nvenc" in encoder:
-            cmd.extend(["-hwaccel", "cuda"])
-        cmd.extend([
-            "-ss", f"{safe_start:.3f}",
-            "-i", real_video,
-            "-frames:v", str(item["total_frames"])
-        ])
-        
-        if filters:
-            cmd.extend(["-vf", ",".join(filters)])
-            
         fade_d = min(0.015, safe_dur / 4.0)
         af_fade = f"afade=t=in:st=0:d={fade_d:.3f},afade=t=out:st={max(0.0, safe_dur-fade_d):.3f}:d={fade_d:.3f}"
-        
-        cmd.extend([
-            "-af", af_fade,
-            "-shortest",
-            "-c:v", encoder,
-            "-c:a", "aac",
-            "-b:a", "192k",
-            item["file_path"]
-        ])
-        
-        subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+
+        def _build_cmd(enc_name, use_hwaccel):
+            cmd = ["ffmpeg", "-y", "-nostdin", "-loglevel", "error"]
+            if use_hwaccel and "nvenc" in enc_name:
+                cmd.extend(["-hwaccel", "cuda"])
+            cmd.extend([
+                "-ss", f"{safe_start:.3f}",
+                "-i", real_video,
+                "-frames:v", str(item["total_frames"])
+            ])
+            if filters:
+                cmd.extend(["-vf", ",".join(filters)])
+            cmd.extend([
+                "-af", af_fade,
+                "-shortest",
+                "-c:v", enc_name,
+            ])
+            if enc_name == "h264_nvenc":
+                cmd.extend(["-preset", "p4"])
+            elif enc_name == "libx264":
+                cmd.extend(["-preset", "veryfast", "-crf", "20"])
+            cmd.extend([
+                "-c:a", "aac",
+                "-b:a", "192k",
+                item["file_path"]
+            ])
+            return cmd
+
+        if hw_guard is not None and encoder in ("h264_nvenc", "libx264"):
+            hw_guard.run_ffmpeg_encode_safe(
+                _build_cmd,
+                encoder_pref=encoder,
+                wait_timeout_s=0.35,
+                allow_cpu_fallback=True,
+                check=True,
+            )
+        else:
+            subprocess.run(_build_cmd(encoder, "nvenc" in encoder), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
         item["duration"] = round(safe_dur, 3)
         tag_str = ""
         if item["deduplication"]["is_intra_duplicate"]:
@@ -736,7 +770,7 @@ def run_clean_cut(video_path, output_dir=None, prefix=None, threshold=None, min_
             
         print(f"    ✓ [{item['scene_id']:02d}] {item['file_name']} ({safe_dur:.2f}s, {item['aspect_ratio']}, Peak @ {item['temporal_landmarks']['action_peak_rel_sec']}s){tag_str}", flush=True)
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=safe_workers) as executor:
         list(executor.map(export_clip, final_scenes))
 
     # 8. Update Portable Library Index

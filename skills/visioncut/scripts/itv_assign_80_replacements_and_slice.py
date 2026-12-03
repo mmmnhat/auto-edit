@@ -45,7 +45,13 @@ for c in approved_human + approved_pet:
 
 print(f"Total unique visually approved 16:9 audible candidates: {len(all_approved)} (human={len(approved_human)}, pet={len(approved_pet)})", flush=True)
 
-# 1. Slice all approved candidates to STAGE_DIR using ffmpeg
+# 1. Slice all approved candidates to STAGE_DIR using bounded GPU + CPU overflow
+try:
+    from hw_guard import run_ffmpeg_encode_safe as _run_enc_safe, choose_safe_worker_count as _safe_workers
+except Exception:
+    _run_enc_safe = None
+    _safe_workers = None
+
 def slice_cand(c):
     sid = c["scene_id"]
     out_p = os.path.join(STAGE_DIR, f"{sid}.mp4")
@@ -54,29 +60,36 @@ def slice_cand(c):
         return c
     sp = c["source_path"]
     st, dur = float(c["start_sec"]), float(c["duration"])
-    cmd = [
-        "ffmpeg", "-y", "-nostdin", "-v", "error",
-        "-ss", f"{st:.3f}", "-t", f"{dur:.3f}", "-i", sp,
-        "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
-        "-c:v", "h264_nvenc", "-preset", "p4", "-cq", "20", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-        "-movflags", "+faststart", out_p
-    ]
-    rv = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if rv.returncode != 0 or not os.path.exists(out_p) or os.path.getsize(out_p) < 20000:
-        cmd_cpu = [
+
+    def _build_slice_cmd(enc_name, _use_hwaccel):
+        cmd = [
             "ffmpeg", "-y", "-nostdin", "-v", "error",
             "-ss", f"{st:.3f}", "-t", f"{dur:.3f}", "-i", sp,
             "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+            "-c:v", enc_name,
+        ]
+        if enc_name == "h264_nvenc":
+            cmd.extend(["-preset", "p4", "-cq", "20"])
+        else:
+            cmd.extend(["-preset", "veryfast", "-crf", "20"])
+        cmd.extend([
+            "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", out_p
-        ]
-        subprocess.run(cmd_cpu, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ])
+        return cmd
+
+    if _run_enc_safe is not None:
+        _run_enc_safe(_build_slice_cmd, encoder_pref="auto", wait_timeout_s=0.35, allow_cpu_fallback=True, check=False)
+    else:
+        rv = subprocess.run(_build_slice_cmd("h264_nvenc", False), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if rv.returncode != 0 or not os.path.exists(out_p) or os.path.getsize(out_p) < 20000:
+            subprocess.run(_build_slice_cmd("libx264", False), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     c["staged_path"] = out_p
     return c
 
-with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+_slice_workers = _safe_workers(requested=8, cap=8) if _safe_workers else 8
+with concurrent.futures.ThreadPoolExecutor(max_workers=_slice_workers) as ex:
     sliced_cands = list(ex.map(slice_cand, all_approved))
 
 print(f"Sliced {len(sliced_cands)} candidates in {time.time()-t0:.2f}s", flush=True)

@@ -111,16 +111,22 @@ python skills/clip-inspector/scripts/inspect_clips.py "<folder_path>" -o "<outpu
 
 ---
 
-## 🛡️ WORKFLOW 4: CHE WATERMARK, LOGO & NỘI DUNG NHẠY CẢM (`content-shield` + `LocateAnything-3B`)
+## 🛡️ WORKFLOW 4: XÓA WATERMARK, LOGO, STICKER & NỘI DUNG NHẠY CẢM TRỰC TIẾP TRÊN VIDEO (`content-shield`)
 
-Khi người dùng bảo *"che logo"*, *"xóa watermark"*, *"làm mờ vết thương"*, *"content shield"*, *"quét lại toàn bộ source"*:
-* **Quét VLM Định Vị & OCR Nội Cục (`LocateAnything-3B` Local ONNX INT4):** Chạy `python E:\.agents\skills\content-shield\scripts\locate_anything_engine.py --task scan-all-sources --kb <kb>` (100% offline trên `Python 3.14` + `onnxruntime` INT4 KV-Cache tại `E:\.cache\locateanything_onnx_int4`) để quét toàn bộ source (`HEAD / MID / 76% Post-Impact / TAIL`) trong vùng khung hình hiển thị thực tế và sinh bộ Contact Sheet đối chiếu (`CUR` Vàng vs `LA` Xanh lá).
-* **Khử Triệt Để Che Thừa (`False Positives`) & Che Sót (`False Negatives`):**
-  - Loại bỏ ngay các `Mask2` che nhầm đồ vật trong nhà (như quạt hộp trên nóc tủ sát biên `AECrop`) hoặc đè lên bầu trời/tường trống do dùng nhầm template góc đối diện.
-  - Bắt trọn các logo đặt lệch góc (ví dụ logo `LA` nằm ở góc trái trên thay vì góc phải trên), mở rộng `Mask2` ôm trọn các dòng chữ dài ở đáy (`Funny Animals Pets`), và thu gọn các hộp blur chữ cười (`HAHAHAHA`, `HOHOHO!!!`) sát biên chữ thật của `LocateAnything-3B` để không lem vào chân/mặt nhân vật.
-* Tự động bám theo đối tượng (OpenCV KCF/CSRT Tracking) và hỗ trợ 2 chế độ thực thi:
-  - Render trực tiếp không cần Premiere: dùng bộ lọc `delogo` (khử vết mờ nội suy biên không tì vết) hoặc `boxblur`.
-  - Premiere Pro MCP / `.prproj`: Tự động gắn `Gaussian Blur` + `Mask2` chống ăn mòn biên trên `Track V3` hoặc Adjustment Layer trên `Track V2`.
+Khi người dùng bảo *"che logo"*, *"xóa watermark"*, *"làm mờ vết thương"*, *"content shield"*, *"quét lại toàn bộ source"* — **áp dụng bắt buộc cho các kênh bên ổ `D:\` (`D:\hey cat`, `D:\aw`, `D:\risa`)**:
+* **Thay thế 100% `AE.ADBE AEMask2` + `AE.Impact_Blur_FX` trên timeline Premiere Pro:** Toàn bộ phát hiện và xóa/nội suy logo, watermark siêu mờ, sticker trong viền mờ, chữ cháy và emoji nổi được thực hiện **trực tiếp trên clip `.mp4`** (sao lưu bản gốc trước khi ghi đè, hậu kiểm `BEFORE | AFTER` qua `view_file` / `read_file`).
+* **Lệnh chuẩn (`PaddleOCR-VL-1.5 INT4` + `LocateAnything-3B INT4` + `Temporal Edge Persistence --sensitive`):**
+  ```powershell
+  python E:\.agents\skills\content-shield\scripts\shield_cli.py --input "<video_or_clips_dir>" --with-locate-anything --sensitive --mode hybrid_auto --render
+  ```
+* **Tăng nhạy cho watermark cực mờ (`--sensitive` + GPU RTX 3060 CUDA 12/cuDNN 9):**
+  - Lấy **8+ mẫu frame** (`6%..94%`), tạo **Temporal Median** + **CLAHE (`clipLimit=3.8`)** + **High-Pass (`gain=2.8`)**, chạy **`PaddleOCR-VL-1.5`** trên toàn khung và **7 vùng crop phóng đại** (4 góc, giữa trên/dưới, vùng giữa) + **`LocateAnything-3B`** (`"watermark, channel logo, sticker"`).
+  - Bắt trọn sticker trong dải viền mờ đối xứng (`sidebar_mask`), tự nối dài hộp chữ đứt quãng (`_expand_horizontal_wm_box`), và nới padding cho badge 2 dòng ở góc (`is_corner_badge`).
+  - Hỗ trợ bám chuyển động bằng OpenCV `TrackerMIL` (`--track`).
+* **Render `hybrid_auto` phần cứng `h264_nvenc`:**
+  - Logo tĩnh ở góc & sticker đồ họa tĩnh $\to$ **FFmpeg `delogo`**.
+  - Chữ/phụ đề/watermark siêu mờ hoặc chuyển động $\to$ **Tiled `stroke_inpaint`** (`extract_stroke_mask` ngưỡng `8..20`, `dilate=3`, `cv2.INPAINT_TELEA` `inpaintRadius=6` tới sát mép frame).
+  - Vùng nhạy cảm/vết thương/biển số: dùng `--mode gaussian_blur` / `mosaic` / `solid_mask` (hoặc `--roi` + `--track`).
 
 ---
 
@@ -197,21 +203,21 @@ Khi làm việc với các project kênh **Bonk! Funny Moments** (chi tiết t�
 
 ---
 
-## 🐾 WORKFLOW 8: DỰNG TẬP KÊNH ANIMAL WHOOPS (`animal_whoops` — `E:\Animal Whoops\aw*`)
+## 🐾 WORKFLOW 8: DỰNG 3 KÊNH Ổ `D:\` — ANIMAL WHOOPS (`D:\aw`), RISA GO (`D:\risa`), HEY CAT (`D:\hey cat`)
 
-Khi làm việc với các project kênh **Animal Whoops** (chi tiết tại `skills/visioncut/references/ANIMAL_WHOOPS_AGENTS.md` & `skills/visioncut/resources/channel_profiles.json` $\to$ `channels.animal_whoops`):
-1. **Quy Tắc Tuyển Chọn Nội Dung & Băm Source (`Zero-Duplicate, Zero-Reuse, Single-Folder Prefix awx`):**
-   - Loại bỏ cảnh mờ nhòe/kém chất lượng, loại bỏ cảnh câm (chỉ dùng cảnh có âm thanh gốc `> 20dB`), loại bỏ tuyệt đối cảnh tác động vật lý mạnh gây hại cho động vật.
-   - Đảm bảo `0` cảnh trùng lặp trong cùng 1 video và **không dùng lại bất kỳ cảnh nào đã xuất hiện ở kịch bản trước sang kịch bản kế tiếp** (`aw1_1` $\to$ `aw4_4+`).
-   - Đồng bộ toàn bộ clip vào **1 folder chung duy nhất** với **tiền tố `awx`** (`source/aw1_1.1_f307.mp4`, ... — không chia 2 thư mục).
-2. **Kiến Trúc Timeline `V1`–`V5` & `A1` (`15-to-3 Hook` $\to$ `intro.mp4` $\to$ `Body Speed 106% Optical Flow`):**
-   - **Hook + Intro:** Sàng lọc 15 source ứng viên hài hước nhất từ thân bài, chọn ra **3 source** xuất sắc nhất **duplicate** đưa lên đầu video làm Hook, nối tiếp bằng `"E:\Video Asset\Animal Whoops\intro.mp4"` (`6.006s`, `Scale=50%` trên `V3`, `PlaybackSpeed=1.1` trên `A1`), rồi tới toàn bộ phần thân bài.
-   - **`Track V5` (Watermark `wtm.jpg`):** `Position=960:940`, `Scale=30`, `Opacity=10%`, `Blend Mode=Screen`.
-   - **`Track V4` (Logo `Logo Animal Whoops.png`):** `Position=1820:100`, `Scale=12`.
-   - **`Track V3` (Video Chính):** `Speed=106%` (`PlaybackSpeed=1.06`, `Optical Flow` `TimeInterpolationType=2`), `Crop` nền mờ 2 bên (nếu có), `Transform` (`Scale=120`, `Rotation=3`), `Horizontal Flip`, `Lumetri Color`.
-   - **`Track V2` (Adjustment Layer):** Kéo dài suốt Hook và Thân bài, gắn `Lumetri Color` (`Exposure = -5.0`).
-   - **`Track V1` (Video Nền OG):** Duplicate `1:1` từ `V3` (`Speed=106%` Optical Flow), **để trống FX hoàn toàn** (`DefaultMotion=true`, `0` FX).
-   - **`Track A1` (Audio Gốc):** Đồng bộ `1:1` với `V3` (`PlaybackSpeed=1.06`, `MaintainAudioPitch=true`).
+Cả 3 kênh bên ổ `D:\` bắt buộc áp dụng **`content-shield` (`--with-locate-anything --sensitive --mode hybrid_auto --render`)** để xóa logo/watermark nguồn trực tiếp trên clip `.mp4` (`0` `Mask2` trên timeline Premiere):
+
+1. **Animal Whoops (`animal_whoops` — `D:\aw\aw*`, `references/ANIMAL_WHOOPS_AGENTS.md`):**
+   - **Tuyển chọn & an toàn:** `diem_tieng > 20` (`peak_db > -20 dB`), `0` clip mờ nhòe/câm/trùng lặp nội-liên tập, loại bỏ 100% cảnh tác động mạnh động vật.
+   - **Mô hình Batch XML AutoMoments (`aw6..aw9+`):** Import 3 XML con (`awN_1..awN_3`) vào `awN.prproj` cùng cấp (`3` bin source + `3` sequence `1920x1080 @ 30fps`). Chọn **3 cảnh hook** rõ nét/hài hước/có điểm nhấn (`~9s` tổng) duplicate lên đầu + `"E:\Video Asset\Animal Whoops\intro.mp4"` + Body. Theo chuẩn `aw6_3`: Logo `_logo_kenh_1920x1080.png` (2 đoạn trước/sau intro) + Watermark `wtm.jpg` (`Position=960:960` `[0.5, 0.8888888955116272]`, `Scale=25%`, `Opacity=25%`, `Blend Mode=4`). Xuất Media Encoder preset **`fhd-no-metadata`** vào **`\\AMZDriver\Minh Nhật\Animal Whoops`** (chia thư mục rõ ràng như `aw1-aw5`, `aw6-aw9`).
+   - **Mô hình Full 106% Optical Flow (`aw1..aw4`):** 1 folder `awx`, sàng lọc 15-chọn-3 Hook + `intro.mp4` (`6.006s`), `V5` `wtm.jpg` (`960:940`, `Scale=30`, `Opacity=10%`, `Screen`), `V4` `Logo Animal Whoops.png` (`1820:100`, `Scale=12`), `V3` (`106%` Optical Flow, `Crop`, `Scale=120`, `Rot=3`, `Flip`, `Lumetri`), `V2` Adj (`Exposure=-5.0`), `V1` OG trống FX, `A1` `1.06x`.
+2. **Risa Go (`risa_go` — `D:\risa\kb*`, `references/RISA_GO_AGENTS.md`):**
+   - `1920x1080 @ 30.0 fps`, `~10 phút` (`585s..630s`), **0 Intro Hook rời**, vào thẳng clip `>= P70` theo sóng W-Curve `~68s`.
+   - `V1` (`bg blur` 500% + Blur 3 nếu viền mờ) + `V2` (`AECrop`), `V3` Adjustment (`lut @1 bao ve mat` + `AE.ADBE_Noise_FX`), `V4` `"E:\Video Asset\Risa\logo risa.png"` (`1820, 100`, `Scale=12%`), `A1` âm thanh gốc `>20dB` (`0` SFX/BGM/VO). Xóa watermark trực tiếp bằng `content-shield --sensitive --with-locate-anything` (`0` `Mask2` / `LA line`).
+3. **Hey CAT (`hey_cat` — `D:\hey cat\cat*`, `references/HEY_CAT_AGENTS.md`):**
+   - Cấu trúc batch XML giống `D:\aw` (`catN.prproj` cùng cấp chứa bin source + sequence riêng cho các tập XML con `1920x1080 @ 30fps`).
+   - Đầu mỗi sequence: chọn **3 cảnh hook** rõ nét/hài hước/có điểm nhấn (`~9s` tổng) duplicate lên đầu + `"E:\Video Asset\Hey CAT\intro.mp4"` (`1.79s`) + Body.
+   - **Chưa gắn logo/watermark kênh riêng** (`heycat chưa có logo`), bắt buộc xóa sạch logo/watermark nguồn trực tiếp trên `.mp4` qua `content-shield --sensitive --with-locate-anything` (`0` `Mask2`).
 
 ---
 
@@ -223,8 +229,38 @@ Khi làm việc với các project kênh **Animal Whoops** (chi tiết tại `sk
 | **Dựng video ngắn giữ chân (W-Curve)** | *"Ghép các clip trong thư mục output thành video 30s theo W-Curve"* | Chạy Workflow 2 (`--mode w-curve -t 30`): Chấm điểm Score $\to$ Đóng gói cụm $\to$ Dựng lên Premiere Pro (hoặc render NVENC). |
 | **Dựng tuần tự giữ nguyên thứ tự** | *"Dựng các clip này lên timeline Premiere theo thứ tự gốc, cắt gọt đoạn thừa và lắp sfx"* | Chạy Workflow 2 (`--mode sequential`): Hard Fast-Cut In/Out $\to$ Phân bổ 5 track audio $\to$ Đẩy thẳng vào Premiere Pro. |
 | **Thẩm định kho clip có sẵn** | *"Soi và thẩm định giúp tôi folder clip này: E:\clips"* | Chạy Workflow 3: Sinh Filmstrip 4 ô $\to$ AI Vision soi filmstrip $\to$ Báo cáo clip hoàn chỉnh vs clip bị cắt lửng. |
-| **Che logo trên video** | *"Che logo kênh ở góc trên bên phải clip này"* | Chạy Workflow 4: Tracking vùng chọn $\to$ Delogo hoặc chèn Adjustment Layer Premiere Pro. |
+| **Xóa / che logo & watermark siêu mờ** | *"Che logo watermark cực mờ trên các clip bên ổ D"* | Chạy Workflow 4: `shield_cli.py --with-locate-anything --sensitive --mode hybrid_auto --render` $\to$ Hậu kiểm `BEFORE \| AFTER`. |
 | **Kiểm tra và tự sửa lỗi timeline** | *"Audit timeline Premiere và tự sửa các lỗi lệch sync hoặc hở đen"* | Chạy Workflow 5: Đọc timeline state $\to$ Chạy `HarnessEvaluator` $\to$ Sinh `patch-plan.json` $\to$ Thực thi tự sửa 1 batch. |
 | **Dựng tập ITV 15 phút chuẩn 10-track** | *"Dựng tiếp kb133..kb140 ITV"* | Chạy Workflow 6: Lọc cảnh 16:9 có tiếng `>20dB` không trùng $\to$ 1 folder `itv` $\to$ Top-40 chọn 11 Hook $\to$ `0` Blur/Crop/Emoji/SFX. |
 | **Dựng tập Bonk! Funny Moments 15 phút** | *"Băm source và dựng kb33..kb40 Bonk"* | Chạy Workflow 7: Băm & trộn cảnh dài `~15m` 1 folder `bonk` $\to$ Hook 12-chọn-1 + Intro `kb32` $\to$ `V1` OG trống FX + `V2` Crop/Scale120/Rot3/Flip. |
-| **Dựng tập Animal Whoops** | *"Dựng batch aw1..aw4 Animal Whoops"* | Chạy Workflow 8: Lọc cảnh `>20dB` không trùng 1 folder `awx` $\to$ Hook 15-chọn-3 + `intro.mp4` $\to$ `V3` Speed 106% + `V2` Adj `-5` + `V1` OG. |
+| **Dựng tập Animal Whoops (`D:\aw`)** | *"Dựng aw6..aw9 Animal Whoops và xuất preset fhd-no-metadata"* | Chạy Workflow 8 (mục 1): `content-shield --sensitive` $\to$ Import 3 XML vào `awN.prproj` + 3 Hook (`~9s`) + `intro.mp4` + Logo/Watermark `aw6_3` $\to$ Xuất `\\AMZDriver\Minh Nhật\Animal Whoops`. |
+| **Dựng & làm sạch Risa Go (`D:\risa`)** | *"Học và dựng tiếp Risa Go ở D:\risa"* | Chạy Workflow 8 (mục 2): `content-shield --sensitive` $\to$ `risa_build_episodes.py` (`30fps`, `~10m/tập`, `0` Mask2, `V1 bg blur` + `V2 Crop`, `V3` Adj, `V4` `logo risa.png`, `A1` gốc). |
+| **Dựng tập Hey CAT (`D:\hey cat`)** | *"Dựng premiere project cho hey cat cat1 giống Animal Whoops"* | Chạy Workflow 8 (mục 3): `content-shield --sensitive` $\to$ Import XML vào `catN.prproj` + 3 Hook (`~9s`) + `Hey CAT\intro.mp4` + Body (`0` logo/watermark kênh). |
+
+---
+
+## 🧩 BỔ SUNG THUẬT TOÁN BIÊN TẬP 3 BƯỚC (`skills/visioncut/scripts/editorial_3step_engine.py`)
+
+Bản `VisionCut` giữ nguyên toàn bộ quy chuẩn kênh (Workflows 1–8) và tích hợp thuần Python đúng **3 mô-đun thuật toán cốt lõi**:
+1. **Gom sự kiện & Cắt đoạn:** Phân tích `center-ROI` + quy tắc bố cục/viền mờ + liên tục âm thanh 3 dải để gom cảnh (`evaluate_shot_continuity`, `bundle_shots_into_events`), tính `dong_p95` & `diem_tieng`, neo điểm cắt vào thung lũng RMS (`snap_to_audio_valley`), hỗ trợ cả bảo toàn cảnh dài (`full_scene`) lẫn tách đa đỉnh theo chủ đề (`hai_huoc`, `tai_nan_o_to`, ...).
+2. **Chấm cảnh bằng Mắt AI đa luồng (`score-grids` / `run-3step` với `gemini-3.8-flash`):** Sinh bảng ảnh 4-Beat `luoi_NN.jpg` (`2x4`, `300x240`, lọc giảm dần theo `dong_p95`, crop gọn viền mờ) + `chi_muc.json`, gọi song song `gemini-3.8-flash` (`api_grid_scorer.py`, `16` luồng + cache SHA-256 + retry ID lỗi & chặn `vui=bool`) áp dụng riêng cho cả **5 kênh** (`bonk`, `itv`, `animal_whoops`, `risa_go`, `hey_cat`), kiểm định `vui` `0..10`, `cf 1..4 -> va_cham_giay`, chống caption stock/trùng lặp và thống kê phân phối `10/80/10`.
+3. **Thuật toán Sắp xếp cảnh & QA Đạo diễn (`sequence` / `qa-script`):** Chia bài đa tập chống trùng (`deal_non_overlapping_episodes`), xếp sóng W-Curve `~68s` (`sequence_w_curve_retention` với `Hook Lockout >=35-45%`, nhịp thở `16:9`/`9:16`, chống dồn cùng nguồn/cụm chủ đề, giữ liền mảnh cùng sự kiện, `Local Swap Polish`) và hậu kiểm 6 bất biến `D1..D6` (`audit_script_invariants`).
+
+---
+
+## 🛡️ WORKFLOW 9: XÓA LOGO / WATERMARK CHO MỌI VIDEO AGENTMOMENT BẰNG AI REASONING + THUẦN `DELOGO` (`agentmoment-shield`)
+
+Thay thế hoàn toàn bước xóa logo nội bộ thiếu/thừa/bệt của AgentMoment cho mọi video AgentMoment về sau (`E:\.agents\skills\agentmoment-shield\SKILL.md`):
+1. **Tắt che logo mù trong AgentMoment khi dựng mới:** Đặt `xoa_logo=False` (khuyến nghị đặt `xoa_logo=False, logo_enabled=False, wm_enabled=False` rồi gắn lại thương hiệu sau `delogo` qua `--reapply-brand`) trước khi chạy `xep_bai_va_dung`.
+2. **Bước 1 — Quét ứng viên & xuất sheet thước đo tọa độ (`py -3.12` CUDA GPU):**
+   ```powershell
+   py -3.12 E:\.agents\skills\agentmoment-shield\scripts\am_shield_scan.py --video "<video.mp4>" --with-vlm
+   ```
+3. **Bước 2 — Antigravity AI Vision Reasoning (`read_file` bắt buộc):** Đọc toàn bộ `sheets/mid_sheet_*.jpg`, `tail_sheet_*.jpg`, `bands_sheet_*.jpg` để duyệt `clip_boxes.json`: giữ/nới đủ box cho logo, icon, `REC`, thanh Subscribe/bàn tay, `@handle`, disclaimer (**lề >= 15px 4 phía** để `delogo` không kéo sọc sáng); loại bỏ 100% số cảnh thật và vùng `OWN_BRAND`; gắn `"bg_crop": [ax,ay,aw,ah]` cho các pha còn nền gốc chưa làm mờ (`nền mờ`); và gắn `"disclaimer"` phù hợp ngữ cảnh cảnh quay trong 14 mẫu chuẩn (`Roboto Medium 35pt`, tọa độ `30 1050`).
+4. **Bước 3 — Render thuần FFmpeg `delogo` + `nền mờ` + Disclaimer 1-pass NVENC & hậu kiểm `AFTER`:**
+   ```powershell
+   py -3.12 E:\.agents\skills\agentmoment-shield\scripts\am_shield_apply.py --video "<video.mp4>" --boxes "<scan_dir>/verified_boxes.json" --brand-logo "E:\Video Asset\Brand - ITV\W-logo.png" --brand-box "40,50,251,131" --replace
+   ```
+   *(Thêm `--reapply-brand` nếu bản gốc tắt `logo_enabled/wm_enabled`; bắt buộc soi lại `after_sheets/*.jpg` qua `read_file`.)*
+
+

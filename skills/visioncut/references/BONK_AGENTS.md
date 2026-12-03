@@ -91,3 +91,12 @@ Sequence chuẩn **`1920x1080` @ `23.976 fps`** (`bonk-1080p-23976fps.sqpreset`)
 3. **Bảo Vệ Phiên Premiere Pro Đang Mở Live (`Live Premiere Session Guard`):**
    - Trước mọi thao tác trên `<kb>.prproj`, bắt buộc kiểm tra tiến trình `Adobe Premiere Pro.exe` và `st_mtime` để không ghi đè mất vết dựng tay khi Premiere đang mở.
 
+---
+
+## 🧩 Thuật Toán Biên Tập 3 Bước Cho Kênh Bonk! (`channel_3step_presets.py` + `gemini-3.8-flash`)
+
+- **CLI & Adapter:** `python E:\.agents\skills\visioncut\scripts\channel_3step_presets.py run-3step --channel bonk --source-dir <src> --out-dir <out>` (hoặc `bonk_partition_zero_reuse_and_hooks.py --grid-4beat --score-ai`).
+- **1. Gom sự kiện & Cắt đoạn (`full_scene`):** Băm trọn vẹn từng cảnh từ video dài (`0` cắt cụt), chặn cứng âm thanh `diem_tieng > 20` (`peak_db > -20 dB`), loại cảnh tác động mạnh trẻ em/động vật.
+- **2. Chấm cảnh `gemini-3.8-flash` & Lọc Hook `Top 12 -> 1`:** Xuất lưới 4-Beat `luoi_NN.jpg` (`2x4`), chấm song song `16` luồng qua `api_grid_scorer.py` (`ai_channel_rules` Bonk lọc cờ `'pc'` & phát hiện `'ghep'`/`'cat_cuoi'`), xuất lưới Top-12 ứng viên Hook (`3.8s..11.5s`, ưu tiên `16:9` nét + âm thanh sống), sàng lọc **1 cảnh** xuất sắc nhất duplicate lên `0.00s` trước Intro `kb32`.
+- **3. Xếp W-Curve `~68s` & QA `D1..D6`:** Giữ đủ `~889s` thân bài (`~15m` timeline), chia bài `0` trùng liên tập, khóa trả Hook `>= 45%` (`D2 >= 35%`), nhịp thở `<= 3` clip dọc liên tiếp, `0` Emoji / `0` SFX / `0` VO / `V1` rỗng FX = `V2` (`Crop + Scale 120 + Rotate 3 + Flip`).
+
